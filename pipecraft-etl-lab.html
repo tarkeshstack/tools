@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PipeCraft Practice Lab</title>
+<meta name="claude:search" content="A practice lab with a visual ETL designer, HTML editor, SQL and Python runners, a simulated Unix shell, and editors for C, C++ and Java. Learners pick a subject at the top and practise with examples.">
+<style>
+:root{--bg:#d9dde3;--card:#fff;--ink:#111a26;--mute:#54606f;--line:#9aa5b4;--acc:#1f5f9e;--bad:#b3261e;--bar:#e9ecf0;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 "Segoe UI",Tahoma,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:2px;padding:5px 9px}
+button{cursor:pointer}.pri{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header,nav,.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 12px}
+header{background:var(--card);border-bottom:1px solid var(--line)}header b{font-size:17px;margin-right:auto}
+nav button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.view{display:none;padding:0 12px 24px}.view.on{display:block}
+</style>
+<style>
+.top{background:#0f2238;color:#fff;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 10px}.top strong{margin-right:12px;font-size:15px}
+.top button{background:transparent;color:#fff;border-color:#4b6485}.top button.on{background:#fff;color:#0f2238;font-weight:700}
+[hidden]{display:none!important}
+.lab{padding:8px 10px 24px;max-width:1100px}.lab .bar{padding:0 0 6px}
+.code{width:100%;min-height:280px;font:13px/1.5 ui-monospace,Consolas,monospace;tab-size:4;white-space:pre}
+.stdin{width:100%}.lab iframe{width:100%;height:320px;background:#fff;border:1px solid var(--line)}
+.lab pre{background:#fff;white-space:pre-wrap}
+.term{background:#101418;color:#d7f5d0;height:340px;overflow:auto;padding:8px;font:13px/1.45 ui-monospace,Consolas,monospace}.term pre{background:none;border:0;color:inherit;padding:0;margin:0;font:inherit}.term form{display:flex;gap:4px}.term .ps{white-space:pre}.term input{flex:1;min-width:0;background:none;color:inherit;border:0;padding:0;font:inherit;outline:none}.term form:focus-within{border-bottom:1px solid #6b8}
+</style>
+<div class="top"><strong>PipeCraft Practice Lab</strong><div id="labbar" style="display:contents"></div></div>
+<div id="etl">
+<header><b>PipeCraft <span style="color:var(--acc)">ETL Lab</span></b>
+<select id="tpl" aria-label="Demo mappings"><option value="">Load a demo…</option></select>
+<button class="pri" id="run">▶ Start Workflow</button></header>
+<nav id="tabs"></nav>
+<style>
+.palette{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}.palette button{white-space:nowrap}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:10px}@media(max-width:820px){.work{grid-template-columns:minmax(0,1fr)}}
+.scroll{overflow:auto;height:430px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+#canvas{position:relative;width:1300px;height:700px;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:20px 20px}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.node{position:absolute;width:140px;height:58px;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:6px 14px;touch-action:none;cursor:grab;user-select:none;overflow:hidden;white-space:nowrap}
+.node.sel{border-color:var(--acc)}.node.err{border-color:var(--bad)}.node small{display:block;color:var(--mute);font-size:11px}
+.port{position:absolute;top:17px;width:20px;height:20px;border-radius:50%;background:var(--card);border:2px solid var(--acc);padding:0}
+.port.in{left:-4px}.port.out{right:-4px}.port.pick{background:var(--acc)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.panel label{display:block;margin:8px 0 2px;color:var(--mute);font-size:12px}.panel input,.panel select,.panel textarea{width:100%}
+textarea{font-family:ui-monospace,monospace;font-size:12px}
+.tbl{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:8px;background:var(--card);margin:6px 0}
+table{border-collapse:collapse;width:100%}th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{position:sticky;top:0;background:var(--card)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font-size:12px}
+.hint{color:var(--mute);margin:6px 0}
+</style>
+<section class="view on" id="design">
+<div class="palette" id="palette"></div>
+<div class="ide">
+<div class="win"><div class="cap">Navigator</div><div id="nav"></div></div>
+<div><div class="win"><div class="cap">Mapping Designer</div><div class="scroll"><div id="canvas"><svg id="wires"></svg></div></div></div>
+<div class="win output"><div class="cap">Output Window</div><div class="hint" id="hint">Drag columns from a Source into another box. Tap columns to select several. Drag a box by its title.</div><div id="preview"></div></div></div>
+<div class="win"><div class="cap">Properties</div><div class="panel" id="props"></div></div>
+</div>
+</section>
+<section class="view" id="data"></section>
+<section class="view" id="log"><pre id="logtext">No session has run yet.</pre></section>
+<section class="view" id="monitor"></section>
+<section class="view" id="learn"></section>
+<style>
+header{background:linear-gradient(#2b4f77,#1c3655);color:#fff;border:0;padding:5px 10px}header b span{color:#9fd0ff!important}header b{font-size:14px}
+#tabs{background:var(--bar);border-bottom:1px solid var(--line);padding:4px 8px 0;gap:2px}#tabs button{border-bottom:0;border-radius:3px 3px 0 0;background:#cfd5dd}#tabs button.on{background:#fff}
+.view{padding:6px 8px 20px}
+.palette{background:var(--bar);border:1px solid var(--line);padding:4px;gap:3px;margin-bottom:5px}.palette button{display:flex;gap:5px;align-items:center;background:linear-gradient(#fff,#dde2e9)}
+.ic{display:inline-block;min-width:22px;padding:0 3px;border-radius:2px;color:#fff;font:700 10px/16px Tahoma,sans-serif;text-align:center}
+.ide{display:grid;grid-template-columns:190px minmax(0,1fr) 270px;gap:5px;align-items:start}
+@media(max-width:900px){.ide{grid-template-columns:minmax(0,1fr)}}
+.win{background:#fff;border:1px solid var(--line);min-width:0}.cap{background:linear-gradient(#dfe6ef,#c4cfdd);border-bottom:1px solid var(--line);padding:3px 8px;font-weight:600}
+#nav{padding:4px 6px;max-height:560px;overflow:auto}#nav details{margin-bottom:4px}#nav summary{cursor:pointer;font-weight:600}#nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:3px 4px 3px 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nav button:hover,#nav button:focus-visible{background:#d6e6f7}
+.scroll{border:0;border-radius:0;height:400px}#canvas{background-color:#fff;background-image:linear-gradient(#eef1f5 1px,transparent 1px),linear-gradient(90deg,#eef1f5 1px,transparent 1px)}
+.node{padding:0;border:1px solid #5d6b7d;border-radius:2px;box-shadow:2px 2px 0 #0002}.node b{display:block;padding:3px 14px;color:#fff;font-size:12px;overflow:hidden;text-overflow:ellipsis}.node small{padding:5px 14px}.node.sel{border:2px solid #e08a00}.node.err{border:2px solid var(--bad)}
+.port{width:18px;height:18px;top:20px;border-radius:2px}
+.panel{border:0;border-radius:0;padding:8px}
+.output{margin-top:5px}.output>div:not(.cap){padding:2px 8px}
+.tbl{border-radius:0}th{background:#dfe6ef}
+header select{color:#111a26}
+.node{width:210px;padding:0;background:#fff;cursor:grab}.node .hd{position:relative;height:36px;padding:2px 26px 0 14px;color:#fff;line-height:16px}.node .hd b{padding:0;background:none}.node .hd small{display:block;padding:0;color:#fff;font-size:10px;overflow:hidden;text-overflow:ellipsis}
+.node .min{position:absolute;right:12px;top:4px;padding:0;width:16px;height:16px;line-height:12px;color:#111a26}
+.row{display:grid;grid-template-columns:20px minmax(0,1fr) 72px;height:18px;line-height:17px;font-size:11px;border-bottom:1px solid #e3e7ec}.row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;font-style:normal}.row.ch{background:#e9ecf0;font-weight:600}.row.col{cursor:copy}.row.hl{background:#3b8fe8;color:#fff}
+.ghost{position:fixed;z-index:9;pointer-events:none;background:#fff;border:1px solid #111a26;padding:2px 8px;font-size:12px;max-width:240px;overflow:hidden;white-space:nowrap}
+#ports .cline{align-items:center}#ports span{overflow:hidden;text-overflow:ellipsis}
+.crow{border:1px solid var(--line);padding:4px;margin-bottom:5px;background:var(--bar)}.cline{display:flex;gap:4px;margin-top:3px}.cline>*{min-width:0;flex:1}.cline .rm{flex:0 0 auto}.crow>select{width:auto!important}
+</style>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function csv(t){const R=[];let r=[],c='',q=false;t=t.replace(/\r/g,'').trim()+'\n';
+for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=x}else if(x=='"')q=true;else if(x==','){r.push(c);c=''}else if(x=='\n'){r.push(c);R.push(r);r=[];c=''}else c+=x}
+const h=R.shift().map(s=>s.trim());return{cols:h,rows:R.map(a=>Object.fromEntries(h.map((k,i)=>{const v=(a[i]??'').trim();return[k,v===''?null:/^-?\d+(\.\d+)?$/.test(v)&&!/^-?0\d/.test(v)?+v:v]})))}}
+const toCsv=d=>[d.cols,...d.rows.map(r=>d.cols.map(c=>r[c]))].map(a=>a.map(v=>/[",\n]/.test(v??'')?'"'+String(v).replace(/"/g,'""')+'"':v??'').join(',')).join('\n');
+const SAMPLES={
+customers:"cust_id,name,city,segment\n1,asha rao,Bangalore,Retail\n2,vikram shah,Mumbai,Corporate\n3,neha iyer,Chennai,Retail\n4,arjun das,Kolkata,SMB\n5,meera nair,Bangalore,Corporate\n6,rohit jain,Delhi,",
+orders:"order_id,cust_id,product_id,qty,order_date\n101,1,P1,2,2026-01-05\n102,2,P2,5,2026-01-09\n103,1,P3,1,2026-02-11\n104,3,P1,4,2026-02-15\n105,5,P2,3,2026-03-02\n106,9,P3,2,2026-03-08\n107,2,P1,10,2026-03-20\n108,4,P4,1,2026-04-01",
+products:"product_id,product,price\nP1,Keyboard,900\nP2,Monitor,11000\nP3,Headset,2500",
+employees:"emp_id,emp_name,dept,salary\n1,Ravi,IT,90000\n2,Sana,HR,65000\n3,John,IT,120000\n4,Priya,Finance,85000\n5,Imran,IT,75000\n6,Divya,HR,70000\n7,Kiran,Finance,95000"};
+SAMPLES.EMPLOYEES="EMPLOYEE_ID,FIRST_NAME,LAST_NAME,EMAIL,HIRE_DATE,SALARY,MANAGER_ID,DEPARTMENT_ID\n100,Steven,King,SKING,2003-06-17,24000,,90\n101,Neena,Kochhar,NKOCHHAR,2005-09-21,17000,100,90\n103,Alexander,Hunold,AHUNOLD,2006-01-03,9000,101,60\n104,Bruce,Ernst,BERNST,2007-05-21,6000,103,60\n108,Nancy,Greenberg,NGREENBE,2002-08-17,12008,101,100";
+SAMPLES.DEPARTMENTS="DEPARTMENT_ID,DEPARTMENT_NAME,MANAGER_ID,LOCATION_ID\n60,IT,103,1400\n90,Executive,100,1700\n100,Finance,108,1700";
+const TYPES={source:['Source',0],qualifier:['Source Qualifier',1],filter:['Filter',1],expression:['Expression',1],aggregator:['Aggregator',1],sorter:['Sorter',1],rank:['Rank',1],joiner:['Joiner',2],lookup:['Lookup',1],union:['Union',2],target:['Target',1]};
+const FIELDS={source:[['table','Source table','table']],qualifier:[['join','Join column when using two sources (blank = automatic)','text']],filter:[['cond','Condition as text (filled in by the rows above)','text']],
+expression:[['exprs','One per line: new_column = expression','area']],
+aggregator:[['group','Group by (comma separated)','text'],['aggs','One per line: column = SUM(col). Also COUNT, AVG, MIN, MAX','area']],
+sorter:[['by','Sort column','text'],['dir','Order',['ASC','DESC']]],
+rank:[['by','Rank by column','text'],['group','Within group (optional)','text'],['top','Keep top N','text']],
+joiner:[['key','Master key (first input)','text'],['key2','Detail key (second input)','text'],['jtype','Join type',['Inner','Master Outer','Detail Outer','Full Outer']]],
+lookup:[['table','Lookup table','table'],['key','Input column','text'],['key2','Lookup column','text']],
+union:[],target:[['name','Target table name','text'],['mode','Load type',['Truncate and load','Append']]]};
+const DEF={source:{table:'orders'},qualifier:{join:'',ports:[]},filter:{cond:'qty > 1'},expression:{exprs:'new_col = 1'},aggregator:{group:'',aggs:'row_count = COUNT(*)'},sorter:{by:'',dir:'ASC'},rank:{by:'',group:'',top:'3'},joiner:{key:'cust_id',key2:'cust_id',jtype:'Inner'},lookup:{table:'products',key:'product_id',key2:'product_id'},union:{},target:{name:'TGT_TABLE',mode:'Truncate and load'}};
+/* small safe expression parser */
+function compile(src){const T=String(src).match(/\s*('(?:[^']|'')*'|\d+(?:\.\d+)?|<>|!=|<=|>=|\|\||[A-Za-z_]\w*|\S)/g)?.map(s=>s.trim())||[];let i=0;
+const peek=()=>(T[i]||'').toUpperCase(),eat=v=>{if(peek()!==v)throw Error(`Expected ${v} in "${src}"`);i++};
+const F={UPPER:a=>a==null?null:String(a).toUpperCase(),LOWER:a=>a==null?null:String(a).toLowerCase(),TRIM:a=>a==null?null:String(a).trim(),INITCAP:a=>a==null?null:String(a).replace(/\b\w/g,c=>c.toUpperCase()),LENGTH:a=>a==null?null:String(a).length,ISNULL:a=>a==null,NVL:(a,b)=>a??b,IIF:(c,a,b)=>c?a:b,ROUND:(a,n=0)=>Math.round(a*10**n)/10**n,SUBSTR:(a,s,n)=>String(a??'').substr(s-1,n),CONCAT:(...a)=>a.map(x=>x??'').join('')};
+const bin=(next,ops)=>()=>{let l=next();while(Object.hasOwn(ops,peek())){const f=ops[T[i++].toUpperCase()],a=l,b=next();l=r=>f(a(r),b(r))}return l};
+const nn=f=>(a,b)=>a==null||b==null?null:f(a,b);
+function prim(){const t=T[i++];if(t===undefined)throw Error(`Incomplete expression "${src}"`);const u=t.toUpperCase();
+if(t==='('){const e=or();eat(')');return e}if(t==='-'){const e=prim();return r=>-e(r)}if(u==='NOT'){const e=cmp();return r=>!e(r)}
+if(t[0]==="'"){const s=t.slice(1,-1).replace(/''/g,"'");return()=>s}if(/^\d/.test(t))return()=>+t;if(u==='NULL')return()=>null;
+if(peek()==='('){const f=Object.hasOwn(F,u)&&F[u];if(!f)throw Error('Unknown function '+t);i++;const a=[];while(peek()!==')'){a.push(or());if(peek()===',')i++;else break}eat(')');return r=>f(...a.map(x=>x(r)))}
+if(!/^[A-Za-z_]/.test(t))throw Error(`Unexpected "${t}"`);return r=>{if(!Object.hasOwn(r,t))throw Error('Unknown column '+t);return r[t]}}
+const mul=bin(prim,{'*':nn((a,b)=>a*b),'/':nn((a,b)=>b==0?null:a/b)}),add=bin(mul,{'+':nn((a,b)=>+a+ +b),'-':nn((a,b)=>a-b),'||':(a,b)=>String(a??'')+(b??'')});
+const cmp=bin(add,{'=':nn((a,b)=>a==b),'!=':nn((a,b)=>a!=b),'<>':nn((a,b)=>a!=b),'>':nn((a,b)=>a>b),'<':nn((a,b)=>a<b),'>=':nn((a,b)=>a>=b),'<=':nn((a,b)=>a<=b)});
+const and=bin(cmp,{AND:(a,b)=>!!(a&&b)}),or=bin(and,{OR:(a,b)=>!!(a||b)});
+const e=or();if(i<T.length)throw Error(`Unexpected "${T[i]}" in "${src}"`);return e}
+const need=(d,c)=>{if(!d.cols.includes(c))throw Error(`Column "${c}" not found. Available: ${d.cols.join(', ')}`)};
+const pairs=s=>s.split('\n').filter(x=>x.trim()).map(l=>{const k=l.indexOf('=');if(k<0)throw Error('Use name = expression: '+l);return[l.slice(0,k).trim(),l.slice(k+1).trim()]});
+const list=s=>(s||'').split(',').map(x=>x.trim()).filter(Boolean);
+const cmpv=(a,b)=>a==b?0:a==null?1:b==null?-1:a>b?1:-1;
+function join(a,b,k,k2,type){need(a,k);need(b,k2);const bn=Object.fromEntries(b.cols.map(c=>[c,a.cols.includes(c)?c+'_2':c])),cols=[...a.cols,...Object.values(bn)],used=new Set,rows=[];
+const mk=(x,y)=>Object.fromEntries([...a.cols.map(c=>[c,x?x[c]:null]),...b.cols.map(c=>[bn[c],y?y[c]:null])]);
+for(const x of a.rows){let hit=false;b.rows.forEach((y,j)=>{if(x[k]!=null&&x[k]==y[k2]){hit=true;used.add(j);rows.push(mk(x,y))}});
+/* Master Outer keeps all detail rows; Detail Outer keeps all master rows */
+if(!hit&&(type==='Detail Outer'||type==='Full Outer'))rows.push(mk(x,null))}
+if(type==='Master Outer'||type==='Full Outer')b.rows.forEach((y,j)=>{if(!used.has(j))rows.push(mk(null,y))});return{cols,rows}}
+const inWires=(m,n)=>m.wires.filter(w=>w.to===n.id).sort((a,b)=>a.port-b.port);
+const inCount=(m,n)=>n.type==='qualifier'?Math.max(1,inWires(m,n).length):TYPES[n.type][1];
+const inWire=(m,n,p)=>n.type==='qualifier'?inWires(m,n)[p]:m.wires.find(w=>w.to===n.id&&w.port===p);
+function qualify(c,inp){let acc=inp[0];const maps={[acc.from]:Object.fromEntries(acc.cols.map(k=>[k,k]))};
+for(const b of inp.slice(1)){const key=String(c.join||'').trim()||(acc.cols.includes(b.cols[0])?b.cols[0]:b.cols.find(k=>acc.cols.includes(k)));if(!key)throw Error('No common column to join on. Type a join column in Properties.');
+const before=acc.cols;acc=join(acc,b,key,key,'Inner');maps[b.from]=Object.fromEntries(b.cols.map((k,i)=>[k,acc.cols[before.length+i]]))}
+const ports=(c.ports||[]).filter(p=>maps[p.from]&&Object.hasOwn(maps[p.from],p.col));if(!ports.length)return{cols:acc.cols,rows:acc.rows};
+const used=new Set,pick=ports.map(p=>{let name=p.col,k=2;while(used.has(name))name=p.col+'_'+k++;used.add(name);return[name,maps[p.from][p.col]]});
+return{cols:pick.map(x=>x[0]),rows:acc.rows.map(r=>Object.fromEntries(pick.map(([a,b])=>[a,r[b]])))}}
+function transform(n,inp,tables){const c=n.cfg,d=inp[0];
+switch(n.type){
+case'qualifier':return qualify(c,inp);
+case'source':case'lookup':{if(!Object.hasOwn(tables,c.table))throw Error('Table not found: '+c.table);const t=csv(tables[c.table]);return n.type==='source'?t:join(d,t,c.key,c.key2,'Detail Outer')}
+case'filter':{const f=compile(c.cond);return{cols:d.cols,rows:d.rows.filter(r=>f(r)===true)}}
+case'expression':{const e=pairs(c.exprs).map(([k,v])=>[k,compile(v)]),cols=[...d.cols];e.forEach(([k])=>{if(!cols.includes(k))cols.push(k)});
+return{cols,rows:d.rows.map(r=>{const o={...r};e.forEach(([k,f])=>o[k]=f(o));return o})}}
+case'aggregator':{const g=list(c.group);g.forEach(x=>need(d,x));const aggs=pairs(c.aggs).map(([k,v])=>{const m=v.match(/^(SUM|COUNT|AVG|MIN|MAX)\s*\((.+)\)$/i);if(!m)throw Error('Bad aggregate: '+v);return[k,m[1].toUpperCase(),m[2].trim()==='*'?()=>1:compile(m[2])]});
+const G=new Map;d.rows.forEach(r=>{const k=JSON.stringify(g.map(x=>r[x]));(G.get(k)||G.set(k,[]).get(k)).push(r)});
+return{cols:[...g,...aggs.map(a=>a[0])],rows:[...G.values()].map(rs=>{const o=Object.fromEntries(g.map(x=>[x,rs[0][x]]));aggs.forEach(([k,f,e])=>{const v=rs.map(e).filter(x=>x!=null),s=v.reduce((p,q)=>p+ +q,0);o[k]=f==='COUNT'?v.length:!v.length?null:f==='SUM'?s:f==='AVG'?Math.round(s/v.length*100)/100:v.reduce((p,q)=>(f==='MIN'?q<p:q>p)?q:p)});return o})}}
+case'sorter':{need(d,c.by);const s=c.dir==='DESC'?-1:1;return{cols:d.cols,rows:[...d.rows].sort((a,b)=>s*cmpv(a[c.by],b[c.by]))}}
+case'rank':{need(d,c.by);const g=list(c.group);g.forEach(x=>need(d,x));const seen={},rows=[];
+[...d.rows].sort((a,b)=>-cmpv(a[c.by]??-Infinity,b[c.by]??-Infinity)).forEach(r=>{const k=JSON.stringify(g.map(x=>r[x]));seen[k]=(seen[k]||0)+1;if(seen[k]<=(+c.top||3))rows.push({...r,rank_no:seen[k]})});return{cols:[...d.cols,'rank_no'],rows}}
+case'joiner':return join(d,inp[1],c.key,c.key2,c.jtype);
+case'union':{const b=inp[1];if(d.cols.join()!==b.cols.join())throw Error('Union needs identical columns on both inputs');return{cols:d.cols,rows:[...d.rows,...b.rows]}}
+default:return d}}
+function execute(m,tables){const out={},log=[],done=new Set;let failed=null;const stamp=()=>new Date().toLocaleTimeString();
+if(!m.nodes.some(n=>n.type==='target'))return{out,log:['ERROR: add a Target before running.'],failed:'none'};
+const visit=n=>{if(done.has(n.id))return out[n.id];done.add(n.id);
+const inp=[];for(let p=0;p<inCount(m,n);p++){const w=inWire(m,n,p);if(!w){failed=n.id;throw Error(`${n.label}: input ${p+1} is not connected`)}const s=m.nodes.find(x=>x.id===w.from);const r=visit(s);if(!r){failed=n.id;throw Error(`${n.label}: circular connection`)}inp.push({cols:r.cols,rows:r.rows,from:s.id})}
+try{out[n.id]=transform(n,inp,tables)}catch(e){failed=n.id;throw Error(n.label+': '+e.message)}
+log.push(`${stamp()}  ${n.label.padEnd(18)} in: ${inp.map(x=>x.rows.length).join(' + ')||'-'}   out: ${out[n.id].rows.length}`);return out[n.id]};
+try{log.push(stamp()+'  Session started');m.nodes.filter(n=>n.type==='target').forEach(visit);log.push(stamp()+'  Session SUCCEEDED')}catch(e){log.push(stamp()+'  ERROR: '+e.message,stamp()+'  Session FAILED')}
+return{out,log,failed}}
+/* file readers: each returns {cols, rows} */
+function shape(names,arr){if(!names.length)throw Error('No columns found');if(!arr.length)throw Error('No data rows found');if(arr.length>5000)throw Error('This practice tool takes up to 5,000 rows per source');
+const seen=new Set,cols=names.map((n,i)=>{let c=String(n??'').trim().replace(/\W+/g,'_')||'col'+(i+1);if(/^\d/.test(c))c='c_'+c;let u=c,k=2;while(seen.has(u))u=c+'_'+k++;seen.add(u);return u});
+return{cols,rows:arr.map(a=>Object.fromEntries(cols.map((c,i)=>{const v=a[i];return[c,v===''||v==null?null:v]})))}}
+function fromDelim(t,delim,header){if(!delim)throw Error('Enter a delimiter');const R=[];let r=[],c='',q=false;t=t.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\n+$/,'')+'\n';
+for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=x}else if(x=='"'&&!c)q=true;else if(t.startsWith(delim,i)){r.push(c);c='';i+=delim.length-1}else if(x=='\n'){r.push(c);R.push(r);r=[];c=''}else c+=x}
+if(q)throw Error('A quoted value is not closed');const w=Math.max(0,...R.map(a=>a.length)),h=header?R.shift()||[]:[];return shape(Array.from({length:w},(_,i)=>h[i]),R)}
+function fromFixed(t,spec,skip){const f=spec.split(',').filter(x=>x.trim()).map(x=>{const[n,w]=x.split(':');if(!(+w>0))throw Error('Layout must look like name:width, for example id:4,name:10');return[n.trim(),+w]});
+const lines=t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());if(skip)lines.shift();return shape(f.map(x=>x[0]),lines.map(l=>{let p=0;return f.map(([,w])=>l.slice(p,p+=w).trim())}))}
+function fromRecords(recs){const cols=[],flat=(o,p,out)=>{for(const[k,v]of Object.entries(o)){const n=p?p+'_'+k:k;if(v&&typeof v==='object'&&!Array.isArray(v))flat(v,n,out);else out.set(n,Array.isArray(v)?JSON.stringify(v):v)}return out};
+const maps=recs.map(r=>flat(r&&typeof r==='object'&&!Array.isArray(r)?r:{value:r},'',new Map));maps.forEach(m=>m.forEach((v,k)=>{if(!cols.includes(k))cols.push(k)}));return shape(cols,maps.map(m=>cols.map(c=>m.get(c))))}
+function fromJson(t,path){let j;t=t.replace(/^\uFEFF/,'').trim();try{j=JSON.parse(t)}catch(e){try{j=t.split('\n').filter(x=>x.trim()).map(x=>JSON.parse(x))}catch{throw Error('Not valid JSON: '+e.message)}}
+if(path)for(const k of path.split('.')){if(j==null||!Object.hasOwn(j,k))throw Error('Path not found: '+path);j=j[k]}else if(!Array.isArray(j)&&j&&typeof j==='object')j=Object.values(j).find(Array.isArray)||[j];
+return fromRecords(Array.isArray(j)?j:[j])}
+function xmlDoc(t){const d=new DOMParser().parseFromString(t,'application/xml');if(d.getElementsByTagName('parsererror').length)throw Error('Not valid XML');return d}
+function fromXml(t,tag){const d=xmlDoc(t.trim());let recs;if(tag)recs=[...d.getElementsByTagName(tag)];else{let best=[];for(const e of[d.documentElement,...d.getElementsByTagName('*')]){const g={};for(const c of e.children)(g[c.tagName]=g[c.tagName]||[]).push(c);for(const a of Object.values(g))if(a.length>best.length&&a.some(x=>x.children.length||x.attributes.length))best=a}recs=best.length?best:[d.documentElement]}
+if(!recs.length)throw Error('No <'+tag+'> elements found');
+const read=e=>{const o=Object.create(null);for(const a of e.attributes)o[a.name]=a.value;for(const c of e.children){const v=c.children.length||c.attributes.length?read(c):c.textContent.trim();if(c.attributes.length&&!c.children.length&&c.textContent.trim())v.value=c.textContent.trim();o[c.tagName]=c.tagName in o?[].concat(o[c.tagName],v):v}if(!e.children.length&&!e.attributes.length)o.value=e.textContent.trim();return o};
+return fromRecords(recs.map(read))}
+async function unzip(buf){const u=new Uint8Array(buf),v=new DataView(buf);let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('Not an .xlsx file (old .xls is not supported)');
+const files={};let p=v.getUint32(e+16,true);for(let i=0,n=v.getUint16(e+10,true);i<n;i++){const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),off=v.getUint32(p+42,true),name=new TextDecoder().decode(u.subarray(p+46,p+46+nl)),start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);files[name]={method,data:u.subarray(start,start+size)};p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
+return async name=>{const f=files[name];if(!f)return null;return f.method===0?new TextDecoder().decode(f.data):new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}}
+async function fromXlsx(buf,sheetName,header){const read=await unzip(buf),x=async n=>{const t=await read(n);return t?xmlDoc(t):null},all=(d,t)=>d?[...d.getElementsByTagName(t)]:[];
+const sheets=all(await x('xl/workbook.xml'),'sheet'),sh=sheetName?sheets.find(s=>s.getAttribute('name').toLowerCase()===sheetName.toLowerCase()):sheets[0];if(!sh)throw Error('Sheet not found. Sheets: '+sheets.map(s=>s.getAttribute('name')).join(', '));
+const rel=all(await x('xl/_rels/workbook.xml.rels'),'Relationship').find(r=>r.getAttribute('Id')===sh.getAttribute('r:id')),target=rel.getAttribute('Target'),path=target.startsWith('/')?target.slice(1):'xl/'+target;
+const strs=all(await x('xl/sharedStrings.xml'),'si').map(si=>all(si,'t').filter(t=>t.parentNode.tagName!=='rPh').map(t=>t.textContent).join(''));
+const st=await x('xl/styles.xml'),custom=Object.fromEntries(all(st,'numFmt').map(f=>[f.getAttribute('numFmtId'),f.getAttribute('formatCode')])),xfs=st?all(all(st,'cellXfs')[0],'xf').map(f=>{const id=+f.getAttribute('numFmtId');return(id>=14&&id<=17)||id===22||/[yd]/i.test((custom[id]||'').replace(/"[^"]*"|\[[^\]]*\]/g,''))}):[];
+const R=all(await x(path),'row').map(row=>{const a=[];let next=0;for(const c of all(row,'c')){const ref=c.getAttribute('r');let i=next;if(ref){i=0;for(const ch of ref.match(/^[A-Z]+/)[0])i=i*26+ch.charCodeAt(0)-64;i--}next=i+1;const t=c.getAttribute('t'),raw=all(c,'v')[0]?.textContent;
+let v=t==='inlineStr'?all(c,'t').map(n=>n.textContent).join(''):raw;if(t==='s')v=strs[+raw];else if(t==='b')v=raw==='1'?'TRUE':'FALSE';else if((!t||t==='n')&&raw!=null&&xfs[+c.getAttribute('s')])v=new Date(Math.round((+raw-25569)*864e5)).toISOString().slice(0,10);a[i]=v}return a}).filter(a=>a.some(v=>v!=null&&v!==''));
+const w=Math.max(0,...R.map(a=>a.length)),h=header?R.shift()||[]:[];return shape(Array.from({length:w},(_,i)=>h[i]),R)}
+const FORMATS={
+csv:{name:'CSV',accept:'.csv,.txt',ex:'id,item,qty\n1,"Pen, blue",10\n2,Notebook,4'},
+delim:{name:'Delimited',accept:'.txt,.dat,.tsv,.psv',opt:['Delimiter (use \\t for tab)','|'],ex:'id|item|qty\n1|Pen|10\n2|Notebook|4'},
+fixed:{name:'Fixed width',accept:'.txt,.dat,.prn',opt:['Layout as name:width','id:4,item:10,qty:5'],ex:'ID  ITEM      QTY\n0001Pen          10\n0002Notebook      4'},
+json:{name:'JSON',accept:'.json,.jsonl',opt:['Record path (optional, e.g. data.items)',''],ex:'{"items":[\n {"id":1,"item":"Pen","stock":{"qty":10}},\n {"id":2,"item":"Notebook","stock":{"qty":4}}\n]}'},
+xml:{name:'XML',accept:'.xml',opt:['Record element (optional)',''],ex:'<items>\n <item id="1"><name>Pen</name><qty>10</qty></item>\n <item id="2"><name>Notebook</name><qty>4</qty></item>\n</items>'},
+xlsx:{name:'Excel (.xlsx)',accept:'.xlsx',opt:['Sheet name (blank = first sheet)','']}};
+/* database: target loads and SQL */
+function loadTargets(m,out,tables){const next={...tables},msgs=[];for(const n of m.nodes.filter(n=>n.type==='target')){const name=String(n.cfg.name||'').trim(),d=out[n.id];if(!/^[A-Za-z_]\w*$/.test(name))throw Error(n.label+': target table name must use letters, digits and _');
+let rows=d.rows;if(n.cfg.mode==='Append'&&Object.hasOwn(next,name)){const old=csv(next[name]);if(old.cols.join()!==d.cols.join())throw Error(n.label+': Append needs the same columns as table '+name);rows=[...old.rows,...rows]}
+next[name]=toCsv({cols:d.cols,rows});msgs.push(`Loaded ${d.rows.length} rows into ${name} (${n.cfg.mode||'Truncate and load'})`)}Object.assign(tables,next);return msgs}
+function sql(text,tables){const lits=[],q=text.trim().replace(/;\s*$/,'').replace(/'(?:[^']|'')*'/g,x=>`__s${lits.push(x)-1}__`).replace(/\s+/g,' ');
+const un=x=>x.replace(/__s(\d+)__/g,(a,i)=>lits[i]);
+const parts=x=>{const a=[];let d=0,c='';for(const ch of x){if(ch==='(')d++;if(ch===')')d--;if(ch===','&&!d){a.push(c.trim());c=''}else c+=ch}a.push(c.trim());return a};
+const get=t=>{if(!Object.hasOwn(tables,t))throw Error('Table not found: '+t);return csv(tables[t])};
+const where=(w,d)=>{if(!w)return()=>true;const f=compile(un(w));return r=>f(r)===true};
+const put=(t,d,msg)=>{tables[t]=toCsv(d);return{msg,changed:true}};let m;
+if(/^show tables$/i.test(q))return{data:{cols:['table_name','row_count'],rows:Object.keys(tables).map(t=>({table_name:t,row_count:csv(tables[t]).rows.length}))}};
+if(m=q.match(/^select (.+?) from (\w+)(?: where (.+?))?(?: order by (\w+)( asc| desc)?)?(?: limit (\d+))?$/i)){const[,cols,t,w,by,dir,lim]=m,d=get(t);let rows=d.rows.filter(where(w,d));
+if(by){need(d,by);const s=/desc/i.test(dir||'')?-1:1;rows.sort((a,b)=>s*cmpv(a[by],b[by]))}if(lim)rows=rows.slice(0,+lim);
+if(/^count\(\s*\*\s*\)$/i.test(cols))return{data:{cols:['count'],rows:[{count:rows.length}]}};
+const sel=parts(cols).flatMap(c=>{if(c==='*')return d.cols.map(k=>[k,r=>r[k]]);const a=c.match(/^(.+?) as (\w+)$/i);const e=a?a[1]:c;if(/^\w+$/.test(e))need(d,e);return[[a?a[2]:un(c),compile(un(e))]]});
+return{data:{cols:sel.map(x=>x[0]),rows:rows.map(r=>Object.fromEntries(sel.map(([k,f])=>[k,f(r)])))}}}
+if(m=q.match(/^insert into (\w+) values ?\((.+)\)$/i)){const d=get(m[1]),v=parts(m[2]).map(x=>compile(un(x))({}));if(v.length!==d.cols.length)throw Error(`${m[1]} needs ${d.cols.length} values: ${d.cols.join(', ')}`);d.rows.push(Object.fromEntries(d.cols.map((c,i)=>[c,v[i]])));return put(m[1],d,'1 row inserted')}
+if(m=q.match(/^update (\w+) set (.+?)(?: where (.+))?$/i)){const d=get(m[1]),set=parts(m[2]).map(x=>{const a=x.match(/^(\w+) ?=(.+)$/);if(!a)throw Error('Use SET column = value');need(d,a[1]);return[a[1],compile(un(a[2]))]}),hit=d.rows.filter(where(m[3],d));hit.forEach(r=>{const v=set.map(([k,f])=>[k,f(r)]);v.forEach(([k,x])=>r[k]=x)});return put(m[1],d,hit.length+' row(s) updated')}
+if(m=q.match(/^delete from (\w+)(?: where (.+))?$/i)){const d=get(m[1]),f=where(m[2],d),keep=d.rows.filter(r=>!f(r)),n=d.rows.length-keep.length;d.rows=keep;return put(m[1],d,n+' row(s) deleted')}
+if(m=q.match(/^create table (\w+) ?\((.+)\)$/i)){if(Object.hasOwn(tables,m[1]))throw Error('Table already exists: '+m[1]);const cols=parts(m[2]).map(c=>c.split(' ')[0]);if(!cols.every(c=>/^[A-Za-z_]\w*$/.test(c))||new Set(cols).size!==cols.length)throw Error('Column names must be unique, using letters, digits and _');return put(m[1],{cols,rows:[]},'Table created')}
+if(m=q.match(/^drop table (\w+)$/i)){get(m[1]);delete tables[m[1]];return{msg:'Table dropped',changed:true}}
+throw Error('Unsupported statement. Use SELECT, INSERT, UPDATE, DELETE, CREATE TABLE, DROP TABLE or SHOW TABLES. Joins and GROUP BY are done in the Designer.')}
+/* demos */
+function demo(specs,wires){return{nodes:specs.map(([type,label,x,y,cfg],i)=>({id:i+1,type,label,x:Math.round(x*1.45),y:Math.round(y*1.3),cfg:structuredClone({...DEF[type],...cfg})})),wires:wires.map(([from,to,port=0])=>({from,to,port}))}}
+const DEMOS={
+'Employees + Departments (Source Qualifier)':()=>demo([['source','EMPLOYEES',20,20,{table:'EMPLOYEES'}],['source','DEPARTMENTS',20,220,{table:'DEPARTMENTS'}],['qualifier','SQ_EMPLOYEES',230,20,{ports:['EMPLOYEE_ID','FIRST_NAME','LAST_NAME','EMAIL','HIRE_DATE','SALARY','MANAGER_ID','DEPARTMENT_ID'].map(col=>({from:1,col}))}],['target','TGT_employees',440,20,{name:'TGT_employees'}]],[[1,3],[3,4]]),
+'Sales by city (join, lookup, aggregate)':()=>demo([['source','SQ_customers',20,40,{table:'customers'}],['source','SQ_orders',20,180,{table:'orders'}],['joiner','JNR_cust',210,110,{}],['lookup','LKP_product',390,110,{}],['expression','EXP_amount',570,110,{exprs:'amount = NVL(qty * price, 0)\nname = INITCAP(name)'}],['aggregator','AGG_city',750,110,{group:'city',aggs:'total_sales = SUM(amount)\norders = COUNT(*)'}],['sorter','SRT_sales',930,110,{by:'total_sales',dir:'DESC'}],['target','TGT_city_sales',1110,110,{name:'TGT_city_sales'}]],[[1,3,0],[2,3,1],[3,4],[4,5],[5,6],[6,7],[7,8]]),
+'High earners (filter, rank)':()=>demo([['source','SQ_employees',20,100,{table:'employees'}],['filter','FIL_salary',210,100,{cond:'salary >= 70000'}],['rank','RNK_top2',400,100,{by:'salary',group:'dept',top:'2'}],['target','TGT_top_earners',590,100,{name:'TGT_top_earners'}]],[[1,2],[2,3],[3,4]]),
+'Data cleansing (expression)':()=>demo([['source','SQ_customers',20,100,{table:'customers'}],['expression','EXP_clean',210,100,{exprs:"name = INITCAP(name)\ncity = UPPER(city)\nsegment = IIF(ISNULL(segment), 'Unknown', segment)"}],['target','TGT_customers',400,100,{name:'TGT_customers'}]],[[1,2],[2,3]])};
+/* state */
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('pc_'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('pc_'+k,JSON.stringify(v))}catch{}}};
+let meta=store.get('meta',{}),M=store.get('map',null)||DEMOS['Sales by city (join, lookup, aggregate)'](),tables=store.get('db',{...SAMPLES,...store.get('tables',{})}),runs=store.get('runs',[]),result={out:{}},sel=null,pick=null;
+for(const k of['EMPLOYEES','DEPARTMENTS'])if(!Object.hasOwn(tables,k))tables[k]=SAMPLES[k];
+const node=id=>M.nodes.find(n=>n.id===id),save=()=>store.set('map',M),dirty=()=>{result={out:{}};save()};
+const table=d=>`<div class="tbl"><table><tr>${d.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${d.rows.slice(0,200).map(r=>`<tr>${d.cols.map(c=>`<td>${r[c]==null?'<i style="color:var(--mute)">NULL</i>':esc(r[c])}</td>`).join('')}</tr>`).join('')}</table></div>`;
+function copy(t,b){navigator.clipboard.writeText(t).then(()=>b.textContent='Copied',()=>b.textContent='Copy blocked')}
+const ICONS={source:['SRC','#2e7d4f'],qualifier:['SQ','#7d6b14'],filter:['FIL','#7a4fa3'],expression:['EXP','#1f5f9e'],aggregator:['AGG','#a35a12'],sorter:['SRT','#47606e'],rank:['RNK','#8a3b63'],joiner:['JNR','#0f6f73'],lookup:['LKP','#5b6b1d'],union:['UN','#4a4fa8'],target:['TGT','#a8322b']};
+const W=210,MAXR=15,picked=new Set;let SC=new Map;
+function dtype(d,c,src){const v=d.rows.slice(0,200).map(r=>r[c]).filter(x=>x!=null);if(!v.length)return src?'nvarchar2':'nstring';if(v.every(x=>typeof x==='number'))return src?'number(p,s)':'decimal';if(v.every(x=>/^\d{4}-\d\d-\d\d/.test(x)))return src?'date':'date/time';return src?'nvarchar2':'nstring'}
+const shown=n=>n.min?[]:(SC.get(n.id)?.cols||[]).slice(0,MAXR);
+const height=n=>n.min?38:56+18*Math.max(1,shown(n).length+((SC.get(n.id)?.cols.length||0)>MAXR?1:0));
+function drawWires(){let out='<defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--acc)"/></marker></defs>';
+const line=(x,y,u,v)=>out+=`<path d="M${x} ${y}C${x+35} ${y} ${u-35} ${v} ${u} ${v}" fill="none" stroke="var(--acc)" stroke-width="1.2" marker-end="url(#arr)"/>`;
+for(const w of M.wires){const a=node(w.from),b=node(w.to),A=shown(a),B=shown(b),ports=b.type==='qualifier'&&b.cfg.ports?.length?b.cfg.ports:null;let n=0;
+A.forEach((c,i)=>{const j=ports?ports.findIndex(p=>p.from===a.id&&p.col===c):B.indexOf(c);if(j>=0&&j<B.length){n++;line(a.x+W,a.y+65+i*18,b.x,b.y+65+j*18)}});
+if(!n&&!(ports&&A.length&&B.length))line(a.x+W,a.y+19,b.x,b.y+19)}
+const C=$('#canvas'),cw=Math.max(1300,...M.nodes.map(n=>n.x+W+80)),ch=Math.max(700,...M.nodes.map(n=>n.y+height(n)+60));C.style.width=cw+'px';C.style.height=ch+'px';$('#wires').innerHTML=out}
+function addPorts(q,src,cols){const connected=inWires(M,q);q.cfg.ports=q.cfg.ports||[];
+if(!q.cfg.ports.length)for(const w of connected)for(const c of SC.get(w.from)?.cols||[])q.cfg.ports.push({from:w.from,col:c});
+if(!connected.some(w=>w.from===src))M.wires.push({from:src,to:q.id,port:Math.max(-1,...connected.map(w=>w.port))+1});
+for(const c of cols)if(!q.cfg.ports.some(p=>p.from===src&&p.col===c))q.cfg.ports.push({from:src,col:c})}
+function connect(from,to,p){const n=node(to);if(from===to)return;if(n.type==='qualifier'){const s=node(from);if(s.type!=='source'){$('#hint').textContent='A Source Qualifier takes input from Source boxes only.';return}if(n.cfg.ports?.length)addPorts(n,from,SC.get(from)?.cols||[]);else if(!inWires(M,n).some(w=>w.from===from))addPorts(n,from,[])}
+else{M.wires=M.wires.filter(w=>!(w.to===to&&w.port===p));M.wires.push({from,to,port:p})}dirty()}
+function dropCols(src,target,cols){const t=node(target);if(!t||src===target)return;if(t.type==='qualifier'){if(node(src).type!=='source'){$('#hint').textContent='Drag columns from a Source box into the Source Qualifier.';return}addPorts(t,src,cols);sel=t.id;dirty();$('#hint').textContent=`Added ${cols.length} column(s) to ${t.label}. Start Workflow to see the data.`}else if(TYPES[t.type][1]){const free=t.type==='joiner'||t.type==='union'?(M.wires.some(w=>w.to===t.id&&w.port===0)?1:0):0;connect(src,t.id,free)}picked.clear();draw();props()}
+function startColumnDrag(ev,n,col,row){ev.stopPropagation();ev.preventDefault();const sx=ev.clientX,sy=ev.clientY,key=n.id+'|'+col;let ghost=null;row.setPointerCapture(ev.pointerId);
+const cols=()=>{const all=(SC.get(n.id)?.cols||[]).filter(c=>picked.has(n.id+'|'+c));return picked.has(key)?all:[col]};
+row.onpointermove=m=>{if(!ghost&&Math.hypot(m.clientX-sx,m.clientY-sy)<6)return;if(!ghost){ghost=document.createElement('div');ghost.className='ghost';ghost.textContent='＋ '+cols().join(', ').slice(0,60);document.body.append(ghost)}ghost.style.left=m.clientX+12+'px';ghost.style.top=m.clientY+8+'px'};
+const end=m=>{row.onpointermove=row.onpointerup=row.onpointercancel=null;if(!ghost){if(m.type==='pointerup'){picked.has(key)?picked.delete(key):picked.add(key);row.classList.toggle('hl')}return}ghost.remove();const t=m.type==='pointerup'&&document.elementFromPoint(m.clientX,m.clientY)?.closest('.node');if(t)dropCols(n.id,+t.dataset.id,cols())};
+row.onpointerup=row.onpointercancel=end}
+function draw(){const C=$('#canvas');C.querySelectorAll('.node').forEach(e=>e.remove());SC=schema();
+M.nodes.forEach(n=>{const e=document.createElement('div'),r=result.out[n.id],d=SC.get(n.id),src=n.type==='source';e.className='node'+(sel===n.id?' sel':'')+(result.failed===n.id?' err':'');e.dataset.id=n.id;e.style.left=n.x+'px';e.style.top=n.y+'px';e.style.height=height(n)+'px';
+const sub=src?(Object.hasOwn(meta,n.cfg.table)?meta[n.cfg.table]:'Table')+' · Source Definition':TYPES[n.type][0];
+e.innerHTML=`<div class="hd" style="background:${ICONS[n.type][1]}"><b>${esc(n.label)}</b><small>${esc(sub)}${r?' · '+r.rows.length+' rows':''}</small><button class="min" aria-label="${n.min?'Expand':'Collapse'} ${esc(n.label)}">${n.min?'□':'–'}</button></div>`+(n.min?'':`<div class="row ch"><i></i><span>Name</span><span>Datatype</span></div>`+(d?shown(n).map(c=>`<div class="row col${picked.has(n.id+'|'+c)?' hl':''}" data-c="${esc(c)}"><i>${/(^|_)id$/i.test(c)?'🔑':''}</i><span title="${esc(c)}">${esc(c)}</span><span>${dtype(d,c,src)}</span></div>`).join('')+(d.cols.length>MAXR?`<div class="row"><i></i><span>+${d.cols.length-MAXR} more</span></div>`:''):'<div class="row"><i></i><span>Connect an input</span></div>'));
+const mb=e.querySelector('.min');mb.onpointerdown=ev=>ev.stopPropagation();mb.onclick=()=>{n.min=!n.min;save();draw()};
+e.querySelectorAll('.col').forEach(row=>row.onpointerdown=ev=>startColumnDrag(ev,n,row.dataset.c,row));
+const port=(cls,p,top)=>{const b=document.createElement('button');b.className='port '+cls;b.style.top=top+'px';b.setAttribute('aria-label',cls+' port of '+n.label);if(cls==='out'&&pick===n.id)b.classList.add('pick');
+b.onpointerdown=ev=>ev.stopPropagation();b.onclick=()=>{if(cls==='out')pick=pick===n.id?null:n.id;else if(pick&&pick!==n.id){connect(pick,n.id,p);pick=null}draw();props()};e.append(b)};
+const k=TYPES[n.type][1];if(k===1)port('in',0,11);if(k===2){port('in',0,2);port('in',1,20)}if(n.type!=='target')port('out',0,11);
+e.onpointerdown=ev=>{const sx=ev.clientX-n.x,sy=ev.clientY-n.y;e.setPointerCapture(ev.pointerId);e.onpointermove=m=>{n.x=Math.max(5,Math.min(4000,m.clientX-sx));n.y=Math.max(5,Math.min(3000,m.clientY-sy));e.style.left=n.x+'px';e.style.top=n.y+'px';drawWires()};
+e.onpointerup=e.onpointercancel=()=>{e.onpointermove=null;sel=n.id;save();draw();props()}};C.append(e)});drawWires();preview();nav()}
+function preview(){const n=node(sel),r=n&&result.out[n.id];$('#preview').innerHTML=r?`<div class="bar"><b>Data preview: ${esc(n.label)}</b><span class="hint">${r.rows.length} rows</span><button id="cp">Copy CSV</button></div>${table(r)}`:'<div class="hint">Run the mapping, then tap a box to preview its data.</div>';if(r)$('#cp').onclick=e=>copy(toCsv(r),e.target)}
+function schema(){const cache=new Map,busy=new Set,get=n=>{if(cache.has(n.id))return cache.get(n.id);if(busy.has(n.id))return null;busy.add(n.id);let r=null;try{const inp=[];for(let p=0;p<inCount(M,n);p++){const w=inWire(M,n,p),u=w&&get(node(w.from));if(!u)throw 0;inp.push({cols:u.cols,rows:u.rows,from:w.from})}r=transform(n,inp,tables)}catch{}busy.delete(n.id);cache.set(n.id,r);return r};M.nodes.forEach(get);return cache}
+function inputCols(n){const w=M.wires.find(w=>w.to===n.id&&w.port===0);return w?schema().get(w.from)?.cols||null:null}
+const OPS={'=':'equals','!=':'not equal to','>':'greater than','<':'less than','>=':'at least','<=':'at most',empty:'is empty',filled:'is not empty'};
+function condText(rows){const done=rows.filter(r=>r.op==='empty'||r.op==='filled'||r.val!=='');return done.map((r,i)=>(i?` ${r.join} `:'')+(r.op==='empty'?`ISNULL(${r.col})`:r.op==='filled'?`NOT ISNULL(${r.col})`:`${r.col} ${r.op} `+(/^-?(0|[1-9]\d*)(\.\d+)?$/.test(r.val)?r.val:`'${r.val.replace(/'/g,"''")}'`))).join('')||'1 = 1'}
+function parseSimple(c){const m=String(c).trim().match(/^(\w+) ?(=|!=|>=|<=|>|<) ?(?:'([^']*)'|(-?\d+(?:\.\d+)?))$/);return m?[{join:'AND',col:m[1],op:m[2],val:m[3]??m[4]}]:null}
+function builder(n){const B=$('#builder'),cols=inputCols(n);if(!cols){B.innerHTML='<p class="hint">Connect a source to this Filter to pick its columns.</p>';return}
+const rows=n.cfg.rows||parseSimple(n.cfg.cond)||[],typed=!rows.length&&!['','1 = 1'].includes(n.cfg.cond.trim());
+const opt=(list,v)=>list.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('');
+B.innerHTML=rows.map((r,i)=>`<div class="crow" data-i="${i}">${i?`<select data-f="join" aria-label="And or Or">${opt([['AND','AND'],['OR','OR']],r.join)}</select>`:''}<div class="cline"><select data-f="col" aria-label="Column">${opt((cols.includes(r.col)?cols:[...cols,r.col]).map(c=>[c,c]),r.col)}</select><button class="rm" aria-label="Remove column">✕</button></div><div class="cline"><select data-f="op" aria-label="Comparison">${opt(Object.entries(OPS),r.op)}</select><input data-f="val" aria-label="Value" placeholder="value" value="${esc(r.val)}" ${r.op==='empty'||r.op==='filled'?'hidden':''}></div></div>`).join('')+`<button class="pri" id="addc">＋ Add column</button>${typed?'<p class="hint">Adding a column replaces the condition typed below.</p>':''}`;
+const commit=()=>{n.cfg.rows=rows;n.cfg.cond=condText(rows);$('[data-k=cond]').value=n.cfg.cond;dirty();draw()};
+B.querySelectorAll('.crow').forEach(d=>{const r=rows[+d.dataset.i];d.querySelectorAll('[data-f]').forEach(c=>c[c.tagName==='INPUT'?'oninput':'onchange']=()=>{r[c.dataset.f]=c.value;commit();if(c.dataset.f==='op')builder(n)});d.querySelector('.rm').onclick=()=>{rows.splice(+d.dataset.i,1);commit();builder(n)}});
+$('#addc').onclick=()=>{rows.push({join:'AND',col:cols[0],op:'=',val:''});commit();builder(n)}}
+function portList(n){const B=$('#ports'),ports=n.cfg.ports||[],avail=M.nodes.filter(x=>x.type==='source').flatMap(x=>(SC.get(x.id)?.cols||[]).filter(c=>!ports.some(p=>p.from===x.id&&p.col===c)).map(c=>[x,c]));
+B.innerHTML=(ports.length?ports.map((p,i)=>`<div class="cline"><span>${esc(node(p.from)?.label)}.${esc(p.col)}</span><button class="rm" data-i="${i}" aria-label="Remove ${esc(p.col)}">✕</button></div>`).join(''):'<p class="hint">All columns of the connected sources.</p>')+(avail.length?`<div class="cline"><select id="padd" aria-label="Column to add">${avail.map(([x,c],i)=>`<option value="${i}">${esc(x.label)}.${esc(c)}</option>`).join('')}</select><button class="pri rm" id="pbtn">＋</button></div>`:'');
+B.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ports.splice(+b.dataset.i,1);dirty();draw();props()});
+if($('#pbtn'))$('#pbtn').onclick=()=>{const[x,c]=avail[+$('#padd').value];addPorts(n,x.id,[c]);dirty();draw();props()}}
+function props(){const P=$('#props'),n=node(sel);
+if(!n){P.innerHTML='<div class="hint">Tap a box to edit it.</div><label>Mapping as JSON (to save or share)</label><textarea id="json" rows="6"></textarea><div class="bar"><button id="exp">Export</button><button id="imp">Import</button><button id="clr">Clear canvas</button></div>';
+$('#exp').onclick=()=>{$('#json').value=JSON.stringify(M);$('#json').select()};
+$('#imp').onclick=()=>{try{const x=JSON.parse($('#json').value),ids=new Set(x.nodes.map(n=>n.id));if(!x.nodes.every(n=>Object.hasOwn(TYPES,n.type)&&Number.isFinite(n.id)&&Number.isFinite(n.x)&&Number.isFinite(n.y)&&n.cfg)||!x.wires.every(w=>ids.has(w.from)&&ids.has(w.to)))throw 0;M=x;dirty();draw();props()}catch{$('#json').value='That is not a valid mapping.'}};
+$('#clr').onclick=()=>{M={nodes:[],wires:[]};dirty();draw()};return}
+P.innerHTML=`<b>${TYPES[n.type][0]}</b><label>Name</label><input data-k="label" value="${esc(n.label)}">`+(n.type==='qualifier'?'<label>Columns (drag from a Source box, or tap ＋)</label><div id="ports"></div>':'')+(n.type==='filter'?'<label>Filter columns</label><div id="builder"></div>':'')+FIELDS[n.type].map(([k,l,t])=>`<label>${l}</label>`+(t==='area'?`<textarea rows="4" data-k="${k}">${esc(n.cfg[k])}</textarea>`:Array.isArray(t)||t==='table'?`<select data-k="${k}">${(t==='table'?Object.keys(tables):t).map(o=>`<option ${o===n.cfg[k]?'selected':''}>${esc(o)}</option>`).join('')}</select>`:`<input data-k="${k}" value="${esc(n.cfg[k])}">`)).join('')+(n.type==='source'||n.type==='lookup'?'<div class="bar"><button id="imf">Import a file (CSV, Excel, JSON, XML…)</button></div>':'')+'<div class="bar"><button id="cut">Remove inputs</button><button id="del">Delete</button><button id="back">Done</button></div>';
+P.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{const k=i.dataset.k;if(k==='label')n.label=i.value;else n.cfg[k]=i.value;dirty();draw()});
+if($('#imf'))$('#imf').onclick=()=>{show('data');$('#imp-h').scrollIntoView()};
+if(n.type==='filter'){const c=P.querySelector('[data-k=cond]');c.oninput=c.onchange=()=>{n.cfg.cond=c.value;delete n.cfg.rows;dirty();draw();builder(n)};builder(n)}
+if(n.type==='qualifier')portList(n);
+$('#cut').onclick=()=>{if(n.type==='qualifier')n.cfg.ports=[];M.wires=M.wires.filter(w=>w.to!==n.id);dirty();draw()};
+$('#del').onclick=()=>{M.nodes=M.nodes.filter(x=>x!==n);M.nodes.forEach(q=>{if(q.type==='qualifier')q.cfg.ports=(q.cfg.ports||[]).filter(p=>p.from!==n.id)});M.wires=M.wires.filter(w=>w.from!==n.id&&w.to!==n.id);sel=pick=null;dirty();draw();props()};
+$('#back').onclick=()=>{sel=null;draw();props()}}
+function addNode(t,cfg){const id=Math.max(0,...M.nodes.map(n=>n.id))+1,sc=$('.scroll'),k=id%5;M.nodes.push({id,type:t,label:t==='source'?(cfg?.table||DEF.source.table).toUpperCase():ICONS[t][0]+'_'+id,x:sc.scrollLeft+20+k*30,y:sc.scrollTop+270+k*20,cfg:structuredClone({...DEF[t],...cfg})});sel=id;dirty();draw();props()}
+Object.entries(TYPES).forEach(([t,[name]])=>{const b=document.createElement('button');b.innerHTML=`<span class="ic" style="background:${ICONS[t][1]}">${ICONS[t][0]}</span>${name}`;b.onclick=()=>addNode(t);$('#palette').append(b)});
+function nav(){const N=$('#nav'),shut=new Set([...N.querySelectorAll('details:not([open])')].map(d=>d.dataset.k)),first=!N.firstChild;N.innerHTML='';
+const folder=(k,items)=>{const d=document.createElement('details');d.dataset.k=k;d.open=first?innerWidth>900:!shut.has(k);d.innerHTML=`<summary>📁 ${k} (${items.length})</summary>`;items.forEach(([text,fn])=>{const b=document.createElement('button');b.textContent=text;b.title=text;b.onclick=fn;d.append(b)});N.append(d)};
+folder('Sources',Object.keys(tables).map(k=>[k+(Object.hasOwn(meta,k)?' · '+meta[k]:''),()=>addNode('source',{table:k})]));
+folder('Targets',M.nodes.filter(n=>n.type==='target').map(n=>[n.cfg.name,()=>{sel=n.id;draw();props()}]));
+folder('Mappings',Object.keys(DEMOS).map(k=>[k,()=>{M=DEMOS[k]();sel=pick=null;dirty();draw();props()}]))}
+Object.keys(DEMOS).forEach(k=>$('#tpl').add(new Option(k,k)));
+$('#tpl').onchange=e=>{if(!e.target.value)return;M=DEMOS[e.target.value]();sel=pick=null;dirty();draw();props();show('design');e.target.value=''};
+const saveDb=()=>{store.set('meta',meta);try{localStorage.setItem('pc_db',JSON.stringify(tables));return true}catch{return false}};
+$('#run').onclick=()=>{const t=performance.now();result=execute(M,tables);let ok=!result.log.some(l=>l.includes('ERROR'));
+if(ok)try{result.log.push(...loadTargets(M,result.out,tables));M.nodes.filter(n=>n.type==='target').forEach(n=>delete meta[String(n.cfg.name).trim()]);saveDb();dataView()}catch(e){ok=false;result.failed=M.nodes.find(n=>e.message.startsWith(n.label+':'))?.id;result.log.push('ERROR: '+e.message,'Target load FAILED, database unchanged')}
+$('#logtext').textContent=result.log.join('\n');
+runs.unshift({at:new Date().toLocaleString(),ok,rows:M.nodes.filter(n=>n.type==='target').reduce((s,n)=>s+(result.out[n.id]?.rows.length||0),0),ms:Math.round(performance.now()-t)});runs=runs.slice(0,30);store.set('runs',runs);
+if(ok)sel=M.nodes.find(n=>n.type==='target').id;else sel=result.failed==='none'?null:result.failed;draw();props();monitor();
+$('#hint').textContent=ok?'✔ Session succeeded. Tap any box to see its data.':'✖ '+result.log.find(l=>l.includes('ERROR')).replace(/^.*ERROR: /,'')};
+function monitor(){$('#monitor').innerHTML=runs.length?table({cols:['Started','Status','Target rows','Duration ms'],rows:runs.map(r=>({Started:r.at,Status:r.ok?'Succeeded':'Failed','Target rows':r.rows,'Duration ms':r.ms}))}):'<p class="hint">No runs yet.</p>'}
+let lastFmt='csv';
+function dataView(){const keep=$('#tsel')?.value,q=$('#sqlin')?.value??'SELECT * FROM employees WHERE salary > 80000 ORDER BY salary DESC';
+$('#data').innerHTML=`<h3>Practice database</h3><div class="bar"><select id="tsel">${Object.keys(tables).map(k=>`<option>${esc(k)}</option>`).join('')}</select><button id="reset">Reset database</button></div><div id="tview"></div>
+<h3>SQL editor</h3><textarea id="sqlin" rows="4" style="width:100%">${esc(q)}</textarea><div class="bar"><button class="pri" id="sqlrun">Run SQL</button></div><div id="sqlout"></div>
+<h3 id="imp-h">Import a source file</h3><p class="hint">Choose the file type, then upload a file or paste text. Preview it and save it as a source. Use practice data only.</p>
+<div class="bar"><select id="fmt" aria-label="File type">${Object.entries(FORMATS).map(([k,f])=>`<option value="${k}">${f.name}</option>`).join('')}</select><button id="exm">Load example</button></div>
+<label id="optl" class="hint"></label><input id="fopt" style="width:100%"><label class="hint" id="hdrl"><input type="checkbox" id="hdr" checked> First row is a header</label><br>
+<input type="file" id="file" aria-label="Upload source file"><textarea id="ftext" rows="6" style="width:100%;margin:6px 0" aria-label="File text"></textarea>
+<div class="bar"><input id="tname" placeholder="source name"><button id="pv">Preview</button><button class="pri" id="add">Save as source</button></div><div id="imsg"></div>`;
+if(keep&&Object.hasOwn(tables,keep))$('#tsel').value=keep;
+const see=()=>$('#tview').innerHTML=Object.hasOwn(tables,$('#tsel').value)?table(csv(tables[$('#tsel').value])):'<p class="hint">No tables.</p>';$('#tsel').onchange=see;see();
+let armed=false;$('#reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tap again to erase changes';return}for(const k in tables)delete tables[k];Object.assign(tables,SAMPLES);meta={};saveDb();dirty();draw();dataView()};
+$('#sqlrun').onclick=()=>{try{const r=sql($('#sqlin').value,tables);if(r.changed){saveDb();dirty();draw();dataView()}$('#sqlout').innerHTML=r.data?`<p class="hint">${r.data.rows.length} row(s)</p>`+table(r.data):`<p>✔ ${esc(r.msg)}</p>`}catch(e){$('#sqlout').innerHTML=`<p style="color:var(--bad)">${esc(e.message)}</p>`}};
+let bytes=null;const say=(m,bad)=>$('#imsg').innerHTML=`<p${bad?' style="color:var(--bad)"':''}>${esc(m)}</p>`;
+const pickFmt=()=>{const k=$('#fmt').value,f=FORMATS[k];$('#optl').textContent=f.opt?f.opt[0]:'';$('#fopt').hidden=!f.opt;$('#fopt').value=f.opt?f.opt[1]:'';$('#file').accept=f.accept;$('#file').value='';bytes=null;$('#ftext').value='';$('#ftext').hidden=k==='xlsx';$('#exm').hidden=!f.ex;$('#hdrl').hidden=k==='json'||k==='xml';$('#imsg').innerHTML=''};
+$('#fmt').value=lastFmt;$('#fmt').onchange=()=>{lastFmt=$('#fmt').value;pickFmt()};pickFmt();
+$('#exm').onclick=()=>{const k=$('#fmt').value;$('#ftext').value=FORMATS[k].ex;$('#hdr').checked=true;$('#tname').value='src_'+k};
+$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#tname').value=f.name.replace(/\.\w+$/,'').replace(/\W+/g,'_').replace(/^(?=\d)/,'src_');try{if($('#fmt').value==='xlsx')bytes=await f.arrayBuffer();else $('#ftext').value=await f.text()}catch{say('Could not read that file.',1)}};
+const parse=async()=>{const k=$('#fmt').value,o=$('#fopt').value,h=$('#hdr').checked,t=$('#ftext').value;if(k==='xlsx'){if(!bytes)throw Error('Choose an .xlsx file first');return fromXlsx(bytes,o.trim(),h)}if(!t.trim())throw Error('Upload a file or paste some text first');
+return k==='csv'?fromDelim(t,',',h):k==='delim'?fromDelim(t,o.replace('\\t','\t'),h):k==='fixed'?fromFixed(t,o,h):k==='json'?fromJson(t,o.trim()):fromXml(t,o.trim())};
+$('#pv').onclick=async()=>{try{const d=await parse();say(`${d.rows.length} rows, ${d.cols.length} columns`);$('#imsg').innerHTML+=table(d)}catch(e){say(e.message,1)}};
+$('#add').onclick=async()=>{try{const k=$('#tname').value.trim(),type=FORMATS[$('#fmt').value].name;if(!/^[A-Za-z_]\w*$/.test(k))throw Error('Enter a source name using letters, digits and _');const d=await parse();tables[k]=toCsv(d);meta[k]=type;const ok=saveDb();dirty();draw();dataView();$('#tsel').value=k;$('#tsel').onchange();
+$('#imsg').innerHTML=`<p>✔ Saved source <b>${esc(k)}</b> (${d.rows.length} rows)${ok?'':'. Browser storage is full, so it will be lost on reload'}. In the Designer, add a Source and pick it.</p>`}catch(e){say(e.message,1)}}}
+$('#learn').innerHTML=`<h3>Practice exercises</h3><ol><li>Load <i>Employees + Departments</i>, then drag DEPARTMENT_NAME into the Source Qualifier and run.</li><li>Import the XML example, use it as a Source and load it to a Target.</li><li>Load <i>Data cleansing</i>, run it, and compare source and target.</li><li>From employees, find the average salary per department (Aggregator).</li><li>Change the Sales demo to a Master Outer join. Which order appears now, and why?</li><li>Add <code>band = IIF(salary &gt; 80000, 'High', 'Normal')</code> with an Expression.</li><li>Split employees with two Filters (a router), then Union them again.</li><li>Break a column name on purpose, run, and debug from the Session Log.</li></ol>
+<h3>Expression functions</h3><pre>IIF  NVL  ISNULL  UPPER  LOWER  INITCAP  TRIM  LENGTH  SUBSTR  CONCAT  ROUND
++ - * /  ||   = != &lt;&gt; &gt; &lt; &gt;= &lt;=   AND OR NOT</pre><p class="hint">Joiner: the first (top) input is the master. Master Outer keeps every detail row; Detail Outer keeps every master row. This is a learning simulator that runs in your browser; it uses its own practice database and does not connect to external database servers.</p>`;
+const VIEWS={design:'Designer',data:'Sources & Database',log:'Session Log',monitor:'Workflow Monitor',learn:'Learn'};
+function show(v){document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id===v));[...$('#tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+Object.entries(VIEWS).forEach(([v,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.v=v;b.onclick=()=>show(v);$('#tabs').append(b)});
+show('design');draw();props();dataView();monitor();
+/* ---------- practice lab ---------- */
+const LAB={etl:'ETL',html:'HTML',sql:'SQL',python:'Python',unix:'Unix',c:'C',cpp:'C++',java:'Java'};
+const EX={
+html:{'Hello page':'<h1>Hello!</h1>\n<p>Edit me and watch the preview.</p>\n<style>h1{color:teal;font-family:sans-serif}</style>','Button with JavaScript':'<button id="b">Clicked 0 times</button>\n<script>\nlet n=0;\nb.onclick=()=>b.textContent="Clicked "+(++n)+" times";\n<\/script>','Table and form':'<table border="1" cellpadding="6">\n <tr><th>Name</th><th>Marks</th></tr>\n <tr><td>Asha</td><td>88</td></tr>\n</table>\n<form onsubmit="return false">\n <input placeholder="Name"> <button>Add</button>\n</form>'},
+sql:{'Select and filter':'SELECT * FROM employees WHERE salary > 80000 ORDER BY salary DESC;','Group by':'SELECT dept, COUNT(*) AS people, AVG(salary) AS avg_salary\nFROM employees\nGROUP BY dept\nHAVING COUNT(*) > 1;','Join':'SELECT c.name, o.order_id, p.product, o.qty * p.price AS amount\nFROM orders o\nLEFT JOIN customers c ON c.cust_id = o.cust_id\nLEFT JOIN products p ON p.product_id = o.product_id;','Window function':'SELECT emp_name, dept, salary,\n  RANK() OVER (PARTITION BY dept ORDER BY salary DESC) AS rnk\nFROM employees;'},
+python:{'Hello and loop':'name = "learner"\nprint("Hello", name)\nfor i in range(1, 6):\n    print(i, "squared is", i * i)','List and dictionary':'marks = {"Asha": 88, "Ravi": 72, "Sana": 95}\nfor n, m in sorted(marks.items(), key=lambda x: -x[1]):\n    print(n, m)\nprint([m for m in marks.values() if m > 80])','Class':'class Account:\n    def __init__(self, owner, balance=0):\n        self.owner, self.balance = owner, balance\n    def deposit(self, x):\n        self.balance += x\n\na = Account("Meera")\na.deposit(500)\nprint(a.owner, a.balance)','Using input()':'n = int(input("Number? "))\nprint("Double is", n * 2)'},
+c:{'Hello':'#include <stdio.h>\n\nint main(void) {\n    printf("Hello, C\\n");\n    return 0;\n}','Sum of array':'#include <stdio.h>\n\nint main(void) {\n    int a[] = {3, 1, 4, 1, 5}, sum = 0;\n    for (int i = 0; i < 5; i++) sum += a[i];\n    printf("Sum = %d\\n", sum);\n    return 0;\n}','Pointers: swap':'#include <stdio.h>\n\nvoid swap(int *a, int *b) { int t = *a; *a = *b; *b = t; }\n\nint main(void) {\n    int x = 1, y = 2;\n    swap(&x, &y);\n    printf("%d %d\\n", x, y);\n    return 0;\n}'},
+cpp:{'Hello':'#include <iostream>\n\nint main() {\n    std::cout << "Hello, C++\\n";\n}','Vector and sort':'#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::vector<int> v{5, 2, 8, 1};\n    std::sort(v.begin(), v.end());\n    for (int x : v) std::cout << x << " ";\n}','Class':'#include <iostream>\n#include <string>\n\nclass Student {\n    std::string name;\npublic:\n    explicit Student(std::string n) : name(std::move(n)) {}\n    void greet() const { std::cout << "Hi " << name << "\\n"; }\n};\n\nint main() { Student("Asha").greet(); }'},
+java:{'Hello':'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, Java");\n    }\n}','ArrayList':'import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        List<Integer> v = new ArrayList<>(List.of(5, 2, 8, 1));\n        Collections.sort(v);\n        System.out.println(v);\n    }\n}','Interface':'public class Main {\n    interface Shape { double area(); }\n    record Square(double s) implements Shape {\n        public double area() { return s * s; }\n    }\n    public static void main(String[] args) {\n        System.out.println(new Square(4).area());\n    }\n}'}};
+/* simulated Unix shell */
+function makeShell(){const D=o=>Object.assign(Object.create(null),o);
+const root=D({home:D({student:D({'notes.txt':'Practice file\nlearn unix\nlearn sql\n','emp.csv':'1,Ravi,IT,90000\n2,Sana,HR,65000\n3,John,IT,120000\n4,Priya,Finance,85000\n',projects:D({})})}),tmp:D({})});
+let cwd=['home','student'];const hist=[];
+const parts=p=>{const a=p.startsWith('/')?[]:p==='~'||p.startsWith('~/')?['home','student']:[...cwd];for(const x of p.replace(/^~/,'').split('/')){if(!x||x==='.')continue;x==='..'?a.pop():a.push(x)}return a};
+const get=a=>a.reduce((n,k)=>n&&typeof n==='object'?n[k]:undefined,root);
+const parent=p=>{const a=parts(p),name=a.pop(),dir=get(a);if(!name||!dir||typeof dir!=='object')throw Error(p+': No such file or directory');return[dir,name]};
+const read=p=>{const n=get(parts(p));if(n===undefined)throw Error(p+': No such file or directory');if(typeof n!=='string')throw Error(p+': Is a directory');return n};
+const write=(p,t,add)=>{const[d,n]=parent(p);if(typeof d[n]==='object')throw Error(p+': Is a directory');d[n]=(add&&d[n]||'')+t};
+const lines=t=>t===''?[]:t.replace(/\n$/,'').split('\n'),join=a=>a.length?a.join('\n')+'\n':'';
+const clone=n=>typeof n==='string'?n:D(Object.fromEntries(Object.entries(n).map(([k,v])=>[k,clone(v)])));
+const opts=a=>{const f=new Set,r=[];for(const x of a)/^-[A-Za-z]+$/.test(x)?[...x.slice(1)].forEach(c=>f.add(c)):r.push(x);return[f,r]};
+const input=(files,stdin)=>files.length?files.map(read).join(''):stdin;
+const C={
+help:()=>'Commands: pwd ls cd cat echo mkdir touch rm cp mv head tail wc grep sort uniq cut sed find date whoami history clear\nPipes | and redirects > >> work.\n',
+pwd:()=>'/'+cwd.join('/')+'\n',whoami:()=>'student\n',date:()=>new Date().toString()+'\n',history:()=>join(hist.map((h,i)=>(i+1)+'  '+h)),
+cd:a=>{const p=parts(a[0]||'~');if(typeof get(p)!=='object')throw Error((a[0])+': Not a directory');cwd=p;return''},
+ls:a=>{const[f,r]=opts(a),n=get(parts(r[0]||'.'));if(n===undefined)throw Error(r[0]+': No such file or directory');if(typeof n==='string')return r[0]+'\n';const k=Object.keys(n).filter(x=>f.has('a')||x[0]!=='.').sort();return f.has('l')?join(k.map(x=>(typeof n[x]==='string'?'-rw-r--r--  '+String(n[x].length).padStart(6):'drwxr-xr-x  '+'4096'.padStart(6))+'  '+x)):k.length?k.join('  ')+'\n':''},
+cat:(a,i)=>input(a,i),echo:a=>a.join(' ')+'\n',
+mkdir:a=>{const[f,r]=opts(a);for(const p of r){if(f.has('p')){let d=root;for(const k of parts(p)){if(d[k]===undefined)d[k]=D({});if(typeof d[k]!=='object')throw Error(p+': Not a directory');d=d[k]}continue}const[d,n]=parent(p);if(d[n]!==undefined)throw Error(p+': File exists');d[n]=D({})}return''},
+touch:a=>{a.forEach(p=>write(p,'',true));return''},
+rm:a=>{const[f,r]=opts(a);for(const p of r){const[d,n]=parent(p);if(d[n]===undefined){if(f.has('f'))continue;throw Error(p+': No such file or directory')}if(typeof d[n]==='object'&&!f.has('r'))throw Error(p+': Is a directory (use rm -r)');delete d[n]}return''},
+cp:(a,i,move)=>{const[f,r]=opts(a);if(r.length!==2)throw Error('give a source and a destination');const[sd,sn]=parent(r[0]),src=sd[sn];if(src===undefined)throw Error(r[0]+': No such file or directory');if(typeof src==='object'&&!move&&!f.has('r'))throw Error(r[0]+': Is a directory (use cp -r)');let[dd,dn]=parent(r[1]);if(typeof dd[dn]==='object'){dd=dd[dn];dn=sn}for(let x=dd,q=[src];q.length;){const c=q.pop();if(c===x)throw Error('cannot copy or move a directory into itself');if(typeof c==='object')q.push(...Object.values(c))}if(dd===sd&&dn===sn)return'';dd[dn]=move?src:clone(src);if(move)delete sd[sn];return''},
+mv:a=>C.cp(a,'',true),
+head:(a,i)=>take(a,i,(l,n)=>l.slice(0,n)),tail:(a,i)=>take(a,i,(l,n)=>n?l.slice(-n):[]),
+wc:(a,i)=>{const[f,r]=opts(a),t=input(r,i),v={l:(t.match(/\n/g)||[]).length,w:t.split(/\s+/).filter(Boolean).length,c:t.length};const k=['l','w','c'].filter(x=>f.has(x));return(k.length?k:['l','w','c']).map(x=>v[x]).join(' ')+(r[0]?' '+r[0]:'')+'\n'},
+grep:(a,i)=>{const[f,r]=opts(a),p=r.shift();if(p===undefined)throw Error('give a pattern');const re=new RegExp(p,f.has('i')?'i':'');let m=lines(input(r,i)).map((l,n)=>[l,n]).filter(([l])=>re.test(l)!==f.has('v'));return f.has('c')?m.length+'\n':join(m.map(([l,n])=>f.has('n')?n+1+':'+l:l))},
+sort:(a,i)=>{const t=a.indexOf('-t'),k=a.indexOf('-k');const d=t>=0?a[t+1]:null,col=k>=0?parseInt(a[k+1])-1:null;const[f,r]=opts(a.filter((x,j)=>!(t>=0&&(j===t||j===t+1))&&!(k>=0&&(j===k||j===k+1))));const key=l=>col===null?l:(d?l.split(d):l.trim().split(/\s+/))[col]||'';const s=lines(input(r,i)).sort((x,y)=>f.has('n')?parseFloat(key(x))-parseFloat(key(y)):key(x)<key(y)?-1:key(x)>key(y)?1:0);if(f.has('r'))s.reverse();return join(f.has('u')?[...new Set(s)]:s)},
+uniq:(a,i)=>{const[f,r]=opts(a),g=[];for(const l of lines(input(r,i)))g.length&&g[g.length-1][0]===l?g[g.length-1][1]++:g.push([l,1]);return join(g.map(([l,n])=>f.has('c')?n+' '+l:l))},
+cut:(a,i)=>{let d='\t',fl=null;const r=[];for(let j=0;j<a.length;j++){if(a[j].startsWith('-d'))d=a[j].slice(2)||a[++j];else if(a[j].startsWith('-f'))fl=(a[j].slice(2)||a[++j]).split(',').map(Number);else r.push(a[j])}if(!fl)throw Error('use -f to choose fields');return join(lines(input(r,i)).map(l=>{const p=l.split(d);return fl.map(n=>p[n-1]??'').join(d)}))},
+sed:(a,i)=>{const[e,...r]=a,m=(e||'').match(/^s(.)(.*?)\1(.*?)\1(g?)$/);if(!m)throw Error('only s/old/new/ and s/old/new/g are supported');const re=new RegExp(m[2],m[4]);return join(lines(input(r,i)).map(l=>l.replace(re,m[3])))},
+find:a=>{const start=a[0]&&a[0][0]!=='-'?a[0]:'.',ni=a.indexOf('-name'),re=ni>=0?new RegExp('^'+a[ni+1].replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$'):null,out=[],walk=(n,p,name)=>{if(!re||re.test(name))out.push(p);if(typeof n==='object')Object.keys(n).sort().forEach(k=>walk(n[k],p+'/'+k,k))},n=get(parts(start));if(n===undefined)throw Error(start+': No such file or directory');walk(n,start,start);return join(out)}};
+function take(a,i,fn){let n=10;const r=[];for(let j=0;j<a.length;j++){if(a[j]==='-n')n=+a[++j];else if(/^-\d+$/.test(a[j]))n=-a[j];else r.push(a[j])}return join(fn(lines(input(r,i)),n))}
+return{prompt:()=>'student@lab:'+('/'+cwd.join('/')).replace('/home/student','~')+'$ ',run(line){hist.push(line);const tk=(line.match(/>>|>|\||"[^"]*"|'[^']*'|(?:[^\s|>"']+|"[^"]*"|'[^']*')+/g)||[]);const unq=t=>t.replace(/"([^"]*)"|'([^']*)'/g,(m,x,y)=>x??y);
+let stdin='',cmd=[],redirect=null,out='';const flush=()=>{if(!cmd.length)throw Error('syntax error');const[name,...args]=cmd;if(!Object.hasOwn(C,name))throw Error(name+': command not found (type help)');out=C[name](args,stdin);cmd=[]};
+try{if(!tk.length)return'';for(let j=0;j<tk.length;j++){const t=tk[j];if(t==='|'){flush();stdin=out}else if(t==='>'||t==='>>'){if(!tk[j+1])throw Error('syntax error near '+t);redirect=[unq(tk[++j]),t==='>>']}else cmd.push(unq(t))}flush();if(redirect){write(redirect[0],out,redirect[1]);return''}return out}catch(e){return e.message+'\n'}}}}
+/* UI */
+const loaded={};const load=src=>loaded[src]||(loaded[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete loaded[src];s.remove();no(Error('Could not download the engine. Check your internet connection.'))};document.head.append(s)}));
+const editorHtml=(k,extra)=>`<div class="bar"><select class="exs" aria-label="Examples">${Object.keys(EX[k]).map(n=>`<option>${esc(n)}</option>`).join('')}</select>${extra}</div><textarea class="code" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="${LAB[k]} code">${esc(store.get('code_'+k,Object.values(EX[k])[0]))}</textarea>`;
+function wire(box,k,run){const t=box.querySelector('.code');box.querySelector('.exs').onchange=e=>{t.value=EX[k][e.target.value];store.set('code_'+k,t.value);if(k==='html')run()};
+t.oninput=()=>{store.set('code_'+k,t.value);if(k==='html'){clearTimeout(t.timer);t.timer=setTimeout(run,500)}};
+let esc_=false;t.onkeydown=e=>{if(e.key==='Escape'){esc_=true;return}if(e.key==='Tab'&&!e.shiftKey&&!esc_){e.preventDefault();t.setRangeText('    ',t.selectionStart,t.selectionEnd,'end');t.oninput()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();run&&run()}esc_=false};return t}
+function buildHtml(B){B.innerHTML=editorHtml('html','<button class="pri go">▶ Run</button>')+'<div class="cap">Preview</div><iframe sandbox="allow-scripts" title="Preview"></iframe>';let t;const run=()=>B.querySelector('iframe').srcdoc=t.value;t=wire(B,'html',run);B.querySelector('.go').onclick=run;run()}
+let db=null;
+function buildSql(B){B.innerHTML=editorHtml('sql','<button class="pri go">▶ Run</button><button class="rs">Reload tables</button>')+'<div class="hint st">Runs real SQLite (needs internet the first time). Ctrl+Enter also runs.</div><div class="out"></div>';
+const st=B.querySelector('.st'),out=B.querySelector('.out');let t;
+const fresh=async()=>{await load('https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-asm.js');const SQL=await initSqlJs();db&&db.close();db=new SQL.Database();const q=n=>'"'+String(n).replace(/"/g,'""')+'"';
+for(const[name,text]of Object.entries(tables)){const d=csv(text);try{db.run(`CREATE TABLE ${q(name)} (${d.cols.map(c=>q(c)+(d.rows.length&&d.rows.every(r=>r[c]==null||typeof r[c]==='number')?' NUMERIC':' TEXT')).join(',')})`);for(const r of d.rows)db.run(`INSERT INTO ${q(name)} VALUES (${d.cols.map(()=>'?').join(',')})`,d.cols.map(c=>r[c]))}catch{}}st.textContent='Tables: '+Object.keys(tables).join(', ')};
+const run=async()=>{try{if(!db){st.textContent='Starting SQL engine…';await fresh()}const res=db.exec(t.value);out.innerHTML=res.length?res.map(r=>`<p class="hint">${r.values.length} row(s)</p>`+table({cols:r.columns,rows:r.values.slice(0,200).map(v=>Object.fromEntries(r.columns.map((c,i)=>[c,v[i]])))})).join(''):'<p>✔ Statement executed.</p>'}catch(e){out.innerHTML=`<p style="color:var(--bad)">${esc(e.message)}</p>`;if(!db)st.textContent='SQL engine not loaded.'}};
+t=wire(B,'sql',run);B.querySelector('.go').onclick=run;B.querySelector('.rs').onclick=async()=>{try{await fresh();out.innerHTML='<p>✔ Tables reloaded from the lab database.</p>'}catch(e){out.textContent=e.message}}}
+const PYV='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
+const PYW=`importScripts('${PYV}pyodide.js');let ready;onmessage=async e=>{const{code,stdin}=e.data;try{ready=ready||loadPyodide({indexURL:'${PYV}'});const py=await ready;const lines=stdin.split('\\n');let i=0;py.setStdin({stdin:()=>i<lines.length?lines[i++]:null});py.setStdout({batched:s=>postMessage({out:s+'\\n'})});py.setStderr({batched:s=>postMessage({out:s+'\\n'})});const g=py.globals.get('dict')();try{await py.runPythonAsync(code,{globals:g})}finally{g.destroy()}postMessage({done:true})}catch(err){postMessage({out:String(err.message||err),done:true,bad:!ready})}}`;
+function buildPython(B){B.innerHTML=editorHtml('python','<button class="pri go">▶ Run</button><button class="stop" hidden>Stop</button>')+'<label class="hint">Input for input(), one value per line</label><textarea class="stdin" rows="2"></textarea><div class="hint">Real Python (needs internet; the first run takes a while). Ctrl+Enter also runs.</div><pre class="out" aria-live="polite"></pre>';
+const out=B.querySelector('.out'),go=B.querySelector('.go'),stop=B.querySelector('.stop');let w=null,t;const busy=b=>{go.disabled=b;stop.hidden=!b};const kill=m=>{w&&w.terminate();w=null;busy(false);if(m)out.textContent+=m};
+const run=()=>{if(go.disabled)return;out.textContent='';busy(true);try{if(!w){w=new Worker(URL.createObjectURL(new Blob([PYW],{type:'text/javascript'})));out.dataset.first='1';out.textContent='Loading Python…\n';w.onmessage=e=>{if(out.dataset.first){out.textContent='';delete out.dataset.first}if(e.data.out&&out.textContent.length<20000)out.textContent+=e.data.out;if(e.data.done){busy(false);if(e.data.bad)kill()}};w.onerror=()=>{out.textContent='';kill('Could not start Python. Check your internet connection.')}}w.postMessage({code:t.value,stdin:B.querySelector('.stdin').value})}catch(e){kill('Could not start Python: '+e.message)}};
+t=wire(B,'python',run);go.onclick=run;stop.onclick=()=>kill('\nStopped.')}
+function buildUnix(B){B.innerHTML=`<div class="hint">A simulated shell with its own practice files. Type help for the command list.</div><div class="term"><pre class="log" aria-live="polite"></pre><form><span class="ps"></span><input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Command"></form></div><h4>Try these</h4><pre>ls -l\ncat emp.csv\ngrep IT emp.csv | wc -l\nsort -t , -k 4 -n -r emp.csv | head -n 2\ncut -d , -f 2,3 emp.csv &gt; names.txt\nfind . -name "*.txt"</pre>`;
+const sh=makeShell(),log=B.querySelector('.log'),i=B.querySelector('input'),ps=B.querySelector('.ps'),h=[];let at=0;ps.textContent=sh.prompt();
+B.querySelector('form').onsubmit=e=>{e.preventDefault();const line=i.value;i.value='';if(line.trim())h.push(line);at=h.length;if(line.trim()==='clear')log.textContent='';else{log.textContent+=sh.prompt()+line+'\n'+sh.run(line.trim());}ps.textContent=sh.prompt();B.querySelector('.term').scrollTop=1e9};
+i.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();at=Math.max(0,Math.min(h.length,at+(e.key==='ArrowUp'?-1:1)));i.value=h[at]||''}}}
+const served=location.protocol.startsWith('http')&&/[#&]token=/.test(location.hash);
+let srv={mode:'wandbox',url:'http://127.0.0.1:8000',token:'',...store.get('srv',{})};
+if(served)srv={mode:'own',url:location.origin,token:location.hash.split('token=')[1]};
+let wbList=null;
+async function wandbox(k,code,stdin,signal){const lang={c:'C',cpp:'C++',java:'Java'}[k];
+if(!wbList){const r=await fetch('https://wandbox.org/api/list.json',{signal});if(!r.ok)throw Error('Wandbox returned '+r.status);wbList=await r.json()}
+const c=wbList.find(x=>x.language===lang&&!/head/.test(x.name)&&/^(gcc|openjdk)/.test(x.name));if(!c)throw Error('No '+lang+' compiler available right now');
+if(k==='java')code=code.replace(/\bpublic\s+(?=(?:final\s+)?(?:class|record|enum|interface)\b)/g,'');
+const r=await fetch('https://wandbox.org/api/compile.json',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({compiler:c.name,code,stdin,options:k==='java'?'':'warning'})});
+if(!r.ok)throw Error('Wandbox returned '+r.status);const d=await r.json();
+return[d.compiler_message,d.program_output,d.program_error,d.signal&&`[${d.signal}]`,d.status&&d.status!=='0'&&`[Exit code ${d.status}]`].filter(Boolean).join('\n')||'(no output)'}
+async function ownServer(k,code,stdin,signal){const r=await fetch(srv.url.replace(/\/+$/,'')+'/run',{method:'POST',signal,headers:{'Content-Type':'application/json','X-Token':srv.token},body:JSON.stringify({language:k,code,stdin})});const d=await r.json();if(!r.ok)throw Error(d.error||'Server returned '+r.status);return d.output||'(no output)'}
+function buildCompiled(B,k){B.innerHTML=editorHtml(k,'<button class="pri go">▶ Run</button><button class="cp">Copy code</button><a href="https://www.onlinegdb.com/" target="_blank" rel="noopener">OnlineGDB ↗</a>')+`<label class="hint">Keyboard input (stdin)</label><textarea class="stdin" rows="2"></textarea>
+<div class="bar"><label class="hint">Run on <select class="mode"><option value="wandbox">Free online compiler (Wandbox)</option><option value="own">My PipeCraft server</option></select></label></div>
+<div class="own"><input class="url" aria-label="Server address" placeholder="Server address"> <input class="tok" aria-label="Server token" placeholder="Token" type="password"></div>
+<div class="hint note"></div><pre class="out" aria-live="polite"></pre>`;
+const q=c=>B.querySelector(c),out=q('.out'),go=q('.go');
+const sync=()=>{q('.mode').value=srv.mode;q('.url').value=srv.url;q('.tok').value=srv.token;q('.own').hidden=srv.mode!=='own';q('.note').textContent=srv.mode==='own'?'Code runs on your server.':'Your code is sent to wandbox.org, a free third-party service. Do not include passwords or private data.'};
+const keep=()=>{srv={mode:q('.mode').value,url:q('.url').value.trim(),token:q('.tok').value.trim()};if(!served)store.set('srv',srv);sync()};
+q('.mode').onchange=q('.url').onchange=q('.tok').onchange=keep;q('.mode').onfocus=()=>sync();
+let t;const run=async()=>{if(go.disabled)return;go.disabled=true;out.textContent='Compiling and running…';const stop=new AbortController,timer=setTimeout(()=>stop.abort(),45000);
+try{out.textContent=await(srv.mode==='own'?ownServer:wandbox)(k,t.value,q('.stdin').value,stop.signal)}catch(e){out.textContent=e.name==='AbortError'?'Timed out.':e instanceof TypeError?(srv.mode==='own'?'Cannot reach your server. Check that it is running and the address is right.':'Cannot reach the online compiler. Run works in the downloaded file with internet; the online preview page blocks it.'):e.message}finally{clearTimeout(timer);go.disabled=false}};
+t=wire(B,k,run);go.onclick=run;q('.cp').onclick=e=>copy(t.value,e.target);sync()}
+const BUILD={html:buildHtml,sql:buildSql,python:buildPython,unix:buildUnix,c:buildCompiled,cpp:buildCompiled,java:buildCompiled},built=new Set;
+function openLab(k){if(!Object.hasOwn(LAB,k))k='etl';$('#etl').hidden=k!=='etl';document.querySelectorAll('.lab').forEach(e=>e.hidden=e.id!=='lab-'+k);[...$('#labbar').children].forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+if(k!=='etl'&&!built.has(k)){built.add(k);BUILD[k]($('#lab-'+k),k)}store.set('lab',k)}
+for(const[k,n]of Object.entries(LAB)){const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>openLab(k);$('#labbar').append(b);if(k!=='etl'){const d=document.createElement('section');d.className='lab';d.id='lab-'+k;d.hidden=true;document.body.insertBefore(d,document.scripts[document.scripts.length-1])}}
+openLab(served?'c':store.get('lab','etl'));
+</script>
+</body>
+</html>
