@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuickCart Demo Store</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#17202a;--mute:#667085;--line:#e3e6eb;--brand:#0f766e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:72px}
+header{position:sticky;top:0;background:var(--brand);color:#fff;padding:10px 12px;z-index:2}
+header b{font-size:18px}header span{float:right;font-size:12px;opacity:.85}
+main{max-width:960px;margin:auto;padding:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.grid .card{margin:0;display:flex;flex-direction:column;gap:5px}
+.pic{width:100%;height:130px;object-fit:contain;cursor:pointer}.big{height:260px}
+.thumb{width:56px;height:56px;object-fit:contain}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;margin:4px 0;background:#fff;color:var(--ink)}
+input[type=radio]{width:auto;margin-right:6px}
+button{padding:9px 14px;border:0;border-radius:8px;background:var(--brand);color:#fff;font:inherit;cursor:pointer}
+button.alt{background:#eef0f3;color:var(--ink)}button:disabled{opacity:.45}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mute{color:var(--mute);font-size:13px}.old{text-decoration:line-through;color:var(--mute);font-size:12px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);z-index:2}
+nav button{flex:1;background:none;color:var(--mute);border-radius:0;padding:14px 0;font-size:13px}
+nav button.on{color:var(--brand);font-weight:700}
+#msg{position:fixed;left:12px;right:12px;bottom:66px;background:#17202a;color:#fff;padding:10px 14px;border-radius:8px;display:none;z-index:3}
+</style>
+</head>
+<body>
+<header><b>QuickCart</b><span><button class="alt" type="button" onclick="go('hub')">⚡ APIs</button></span><div style="font-size:12px;opacity:.85">Demo store · no real orders</div></header>
+<main id="view"></main>
+<div id="msg" role="status"></div>
+<nav id="nav"></nav>
+<script>
+"use strict";
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+
+/* ---------- API layer: replace these functions to use your own APIs ---------- */
+const DEFAULTS={store:"https://dummyjson.com",rates:"https://api.frankfurter.dev/v1",pin:"https://api.postalpincode.in"};
+const urls=Object.assign({},DEFAULTS,load("qc_urls",{}));
+async function http(url,body){
+ const r=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+ if(!r.ok)throw new Error(r.status===400?"Wrong username or password":"Server returned "+r.status);
+ return r.json();
+}
+const API={
+ products:async()=>(await http(urls.store+"/products?limit=0")).products,
+ login:(username,password)=>http(urls.store+"/auth/login",{username,password}),
+ register:u=>http(urls.store+"/users/add",u),
+ basket:(userId,products)=>http(urls.store+"/carts/add",{userId,products}),
+ rate:async()=>(await http(urls.rates+"/latest?base=USD&symbols=INR")).rates.INR,
+ pincode:async p=>{const d=await http(urls.pin+"/pincode/"+p);return d[0]?.PostOffice?.[0]},
+ payment:async()=>({status:"success"}) /* simulated: plug your payment gateway in here, via your own server */
+};
+
+/* ---------- API Hub: each add-on can be switched on or off ---------- */
+const HUB={
+ weather:["Delivery weather","Open-Meteo (non-commercial use). Sends your city."],
+ translate:["Hindi product details","MyMemory. Sends the product description."],
+ location:["Use my location","BigDataCloud. Sends your GPS position when you tap."],
+ qr:["Order QR code","goQR. Sends order number and total."],
+ voice:["Voice search","Your browser's speech recognition."],
+ share:["Share product","Your phone's share menu."]
+};
+const on=Object.assign(Object.fromEntries(Object.keys(HUB).map(k=>[k,true])),load("qc_on",{}));
+let custom=load("qc_custom",[]);
+async function weather(city){
+ const g=await http("https://geocoding-api.open-meteo.com/v1/search?count=1&countryCode=IN&name="+encodeURIComponent(city));
+ const c=g.results?.[0];if(!c)return"";
+ const w=await http("https://api.open-meteo.com/v1/forecast?current=temperature_2m,precipitation&latitude="+c.latitude+"&longitude="+c.longitude);
+ return"Now in "+c.name+": "+w.current.temperature_2m+"°C"+(w.current.precipitation>0?", raining":"")+" (weather by Open-Meteo)";
+}
+async function hindi(text){
+ let t=text;while(new TextEncoder().encode(t).length>500)t=t.slice(0,-10);
+ const d=await http("https://api.mymemory.translated.net/get?langpair=en|hi&q="+encodeURIComponent(t));
+ if(Number(d.responseStatus)!==200)throw new Error("Translation limit reached");
+ return d.responseData.translatedText;
+}
+function customBox(where,vars){
+ return custom.filter(c=>c.where===where).map(c=>{
+  const out=el("div",{textContent:"Loading…"});
+  const url=c.url.replace(/\{(title|price|city)\}/g,(m,k)=>encodeURIComponent(vars[k]??""));
+  http(url).then(d=>{const x=c.path?c.path.split(".").reduce((a,k)=>a?.[k],d):d;out.textContent=x===undefined?"Field not found":typeof x==="object"?JSON.stringify(x).slice(0,300):String(x)})
+   .catch(e=>out.textContent="Could not load: "+e.message);
+  return el("div",{className:"card"},el("b",{textContent:c.name}),out);
+ });
+}
+
+/* ---------- state ---------- */
+let products=[],rate=90,liveRate=false,cart=load("qc_cart",[]),wish=load("qc_wish",[]),user=load("qc_user",null),
+ orders=load("qc_orders",[]),addr=load("qc_addr",{}),coupon="",page="shop",detail=null,q="",cat="",sort="",shown=20,error="",loading=true;
+
+const $=id=>document.getElementById(id);
+function el(tag,props,...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids.filter(x=>x!=null&&x!==false));return n}
+const btn=(text,fn,cls="")=>el("button",{textContent:text,onclick:fn,className:cls,type:"button"});
+const img=(src,cls,alt)=>el("img",{src:/^https?:\/\//.test(src)?src:"",className:cls,alt,loading:"lazy"});
+function toast(t){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display="none",3000)}
+const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+const price=p=>Math.round(p.price*rate);
+const find=id=>products.find(p=>p.id===id);
+function go(p){page=p;render();scrollTo(0,0)}
+function open(id){detail=id;go("item")}
+
+function totals(){
+ const sub=cart.reduce((s,i)=>{const p=find(i.id);return p?s+price(p)*i.qty:s},0);
+ const off=coupon==="SAVE10"?Math.round(sub*.1):0;
+ const ship=!sub||sub-off>=999?0:49;
+ return{sub,off,ship,total:sub-off+ship};
+}
+function setQty(id,qty){
+ const p=find(id);
+ if(qty>p.stock){toast("Only "+p.stock+" in stock");qty=p.stock}
+ const i=cart.find(x=>x.id===id);
+ if(qty<=0)cart=cart.filter(x=>x.id!==id);else if(i)i.qty=qty;else cart.push({id,qty});
+ save("qc_cart",cart);render();
+}
+const add=p=>{if(p.stock<1)return toast("Out of stock");setQty(p.id,(cart.find(x=>x.id===p.id)?.qty||0)+1);toast("Added to basket")};
+function like(id){wish=wish.includes(id)?wish.filter(x=>x!==id):[...wish,id];save("qc_wish",wish);render()}
+
+function productCard(p){
+ const pic=img(p.thumbnail,"pic",p.title);pic.onclick=()=>open(p.id);
+ return el("div",{className:"card"},pic,el("b",{textContent:p.title}),
+  el("span",{className:"mute",textContent:"★ "+p.rating}),
+  el("div",{},el("b",{textContent:inr(price(p))+" "}),p.discountPercentage>1&&el("span",{className:"old",textContent:inr(price(p)/(1-p.discountPercentage/100))})),
+  el("div",{className:"row"},btn(p.stock<1?"Sold out":"Add",()=>add(p)),btn(wish.includes(p.id)?"♥":"♡",()=>like(p.id),"alt")));
+}
+function grid(list){return el("div",{className:"grid"},...list.map(productCard))}
+
+function results(){
+ const box=$("results");if(!box)return;
+ const list=products.filter(p=>(!cat||p.category===cat)&&(p.title+" "+(p.brand||"")).toLowerCase().includes(q.toLowerCase()));
+ if(sort==="low")list.sort((a,b)=>a.price-b.price);
+ if(sort==="high")list.sort((a,b)=>b.price-a.price);
+ if(sort==="rating")list.sort((a,b)=>b.rating-a.rating);
+ box.replaceChildren(el("p",{className:"mute",textContent:list.length+" products"}),grid(list.slice(0,shown)));
+ if(list.length>shown)box.append(btn("Show more",()=>{shown+=20;results()},"alt"));
+}
+
+const views={
+ shop(v){
+  if(loading)return v.append(el("p",{textContent:"Loading products…"}));
+  if(error)return v.append(el("div",{className:"card",textContent:"Could not load products: "+error}),btn("Retry",start));
+  const s=el("input",{placeholder:"Search products",value:q,type:"search"});
+  s.oninput=()=>{q=s.value;shown=20;results()};
+  const sel=(value,opts,fn)=>{const x=el("select",{},...opts.map(([k,t])=>el("option",{value:k,textContent:t})));x.value=value;x.onchange=()=>{fn(x.value);shown=20;results()};return x};
+  const cats=[...new Set(products.map(p=>p.category))].sort().map(c=>[c,c.replace(/-/g," ")]);
+  const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const mic=on.voice&&Rec&&btn("🎤 Speak to search",()=>{const r=new Rec();r.lang="en-IN";r.onresult=e=>{q=s.value=e.results[0][0].transcript.replace(/[.]$/,"");shown=20;results()};r.onerror=()=>toast("Voice search not available");r.start()},"alt");
+  v.append(...customBox("home",{city:addr.city}),s,...(mic?[mic]:[]),el("div",{className:"row"},sel(cat,[["","All categories"],...cats],x=>cat=x),sel(sort,[["","Featured"],["low","Price: low to high"],["high","Price: high to low"],["rating","Top rated"]],x=>sort=x)),
+   el("div",{id:"results"}));
+  results();
+ },
+ item(v){
+  const p=find(detail);if(!p)return go("shop");
+  v.append(btn("← Back",()=>go("shop"),"alt"),el("div",{className:"card"},img(p.images?.[0]||p.thumbnail,"pic big",p.title),
+   el("h2",{textContent:p.title}),el("div",{className:"mute",textContent:[p.brand,p.category,"★ "+p.rating].filter(Boolean).join(" · ")}),
+   el("h3",{textContent:inr(price(p))}),el("p",{textContent:p.description}),
+   el("div",{className:"mute",textContent:p.stock>0?p.stock+" in stock":"Out of stock"}),
+   el("p",{},btn("Add to basket",()=>add(p))," ",btn(wish.includes(p.id)?"♥ Saved":"♡ Save",()=>like(p.id),"alt"))));
+  if(on.translate){const out=el("p",{}),b=btn("हिंदी में देखें",async()=>{b.disabled=true;try{out.textContent=await hindi(p.description)}catch(e){toast(e.message);b.disabled=false}},"alt");v.append(el("div",{className:"card"},b,out))}
+  if(on.share&&navigator.share)v.append(btn("Share",()=>navigator.share({title:p.title,text:p.title+" for "+inr(price(p))}).catch(()=>{}),"alt"));
+  v.append(...customBox("product",{title:p.title,price:price(p),city:addr.city}));
+  if(p.reviews?.length)v.append(el("div",{className:"card"},el("b",{textContent:"Reviews"}),...p.reviews.map(r=>el("p",{textContent:"★".repeat(r.rating)+" "+r.comment+" — "+r.reviewerName}))));
+  v.append(el("h3",{textContent:"You may also like"}),grid(products.filter(x=>x.category===p.category&&x.id!==p.id).slice(0,4)));
+ },
+ wish(v){
+  const list=products.filter(p=>wish.includes(p.id));
+  v.append(el("h3",{textContent:"Saved items"}),list.length?grid(list):el("p",{className:"mute",textContent:"Nothing saved yet."}));
+ },
+ cart(v){
+  const lines=cart.filter(i=>find(i.id));
+  if(!lines.length)return v.append(el("div",{className:"card",textContent:loading?"Loading…":"Your basket is empty."}),btn("Start shopping",()=>go("shop")));
+  for(const i of lines){const p=find(i.id);v.append(el("div",{className:"card row"},img(p.thumbnail,"thumb",p.title),
+   el("div",{style:"flex:1"},el("b",{textContent:p.title}),el("div",{className:"mute",textContent:inr(price(p))+" × "+i.qty})),
+   btn("−",()=>setQty(i.id,i.qty-1),"alt"),btn("+",()=>setQty(i.id,i.qty+1),"alt")))}
+  const c=el("input",{placeholder:"Coupon (try SAVE10)",value:coupon});
+  v.append(el("div",{className:"card row"},c,btn("Apply",()=>{const code=c.value.trim().toUpperCase();coupon=code==="SAVE10"?code:"";render();toast(coupon?"10% off applied":"Invalid coupon")},"alt")),
+   summary(),btn("Checkout",()=>go(user?"checkout":"account")));
+ },
+ checkout(v){
+  if(!user)return go("account");
+  if(!cart.length)return go("cart");
+  const form=el("div",{className:"card"},el("b",{textContent:"Delivery address"}));
+  const inputs={};
+  for(const[k,t]of[["name","Full name"],["phone","Phone (10 digits)"],["pin","PIN code"],["line","House and street"],["city","City / district"],["state","State"]]){
+   inputs[k]=el("input",{placeholder:t,value:addr[k]||(k==="name"?user.name:"")});
+   inputs[k].oninput=()=>{addr[k]=inputs[k].value.trim();save("qc_addr",addr)};
+   addr[k]=inputs[k].value;form.append(inputs[k]);
+  }
+  inputs.pin.addEventListener("change",async()=>{
+   if(!/^\d{6}$/.test(addr.pin))return;
+   try{const o=await API.pincode(addr.pin);if(!o)return toast("PIN code not found");
+    addr.city=inputs.city.value=o.District;addr.state=inputs.state.value=o.State;save("qc_addr",addr);showSky();
+   }catch(e){toast("PIN lookup unavailable, type city and state")}
+  });
+  const sky=el("div",{className:"mute"});
+  const showSky=()=>{if(on.weather&&addr.city)weather(addr.city).then(t=>sky.textContent=t).catch(()=>sky.textContent="")};
+  inputs.city.addEventListener("change",showSky);
+  if(on.location&&navigator.geolocation)form.append(btn("📍 Use my location",()=>navigator.geolocation.getCurrentPosition(async g=>{
+   try{const d=await http("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en&latitude="+g.coords.latitude+"&longitude="+g.coords.longitude);
+    for(const[k,x]of[["city",d.city||d.locality],["state",d.principalSubdivision],["pin",d.postcode]])if(x)addr[k]=inputs[k].value=x;
+    save("qc_addr",addr);showSky();
+   }catch(e){toast("Location lookup failed")}
+  },()=>toast("Location permission not given")),"alt"));
+  form.append(sky);showSky();
+  let method="Cash on delivery";
+  const pay=el("div",{className:"card"},el("b",{textContent:"Payment"}),...["Cash on delivery","UPI (simulated)","Card (simulated)"].map(m=>{
+   const r=el("input",{type:"radio",name:"pay",checked:m===method,onchange:()=>method=m});return el("label",{style:"display:block"},r,m)}));
+  const place=btn("Place demo order",async()=>{
+   if(!addr.name||!addr.line||!addr.city||!addr.state)return toast("Fill in the full address");
+   if(!/^[6-9]\d{9}$/.test(addr.phone))return toast("Enter a 10-digit mobile number");
+   if(!/^\d{6}$/.test(addr.pin))return toast("Enter a 6-digit PIN code");
+   place.disabled=true;
+   const t=totals(),items=cart.filter(i=>find(i.id)).map(i=>({id:i.id,quantity:i.qty,title:find(i.id).title}));
+   try{
+    await API.basket(user.id,items.map(({id,quantity})=>({id,quantity})));
+    const r=await API.payment({amount:t.total,method});
+    if(r.status!=="success")throw new Error("Payment not confirmed");
+    orders.unshift({no:"QC"+Date.now().toString().slice(-8),date:new Date().toISOString(),user:user.id,items,total:t.total,method,cancelled:false});
+    save("qc_orders",orders);cart=[];coupon="";save("qc_cart",cart);go("orders");toast("Order placed");
+   }catch(e){toast("Order failed: "+e.message);place.disabled=false}
+  });
+  v.append(form,pay,summary(),place);
+ },
+ orders(v){
+  if(!user)return go("account");
+  v.append(el("h3",{textContent:"My orders"}));
+  const mine=orders.filter(o=>o.user===user.id);
+  if(!mine.length)v.append(el("p",{className:"mute",textContent:"No orders yet."}));
+  for(const o of mine){
+   const mins=(Date.now()-new Date(o.date))/60000;
+   const status=o.cancelled?"Cancelled":mins<2?"Placed":mins<5?"Shipped":"Delivered";
+   v.append(el("div",{className:"card"},el("div",{className:"row"},el("b",{textContent:o.no}),el("b",{textContent:status})),
+    el("div",{className:"mute",textContent:new Date(o.date).toLocaleString("en-IN")+" · "+o.method}),
+    ...o.items.map(i=>el("div",{textContent:i.quantity+" × "+i.title})),
+    on.qr&&!o.cancelled&&img("https://api.qrserver.com/v1/create-qr-code/?size=120x120&data="+encodeURIComponent(o.no+" "+inr(o.total)),"","QR code for order "+o.no),
+    el("div",{className:"row"},el("b",{textContent:inr(o.total)}),status==="Placed"&&btn("Cancel",()=>{o.cancelled=true;save("qc_orders",orders);render()},"alt"))));
+  }
+ },
+ account(v){
+  const signIn=u=>{user=u;save("qc_user",u);go(cart.length?"checkout":"shop");toast("Welcome, "+u.name)};
+  if(user)return v.append(el("div",{className:"card"},el("h3",{textContent:user.name}),el("p",{},btn("My orders",()=>go("orders"))," ",
+   btn("Sign out",()=>{user=null;addr={};save("qc_user",null);save("qc_addr",addr);render()},"alt"))),setupLink());
+  const u=el("input",{placeholder:"Username",value:"emilys",autocomplete:"off"}),p=el("input",{placeholder:"Password",value:"emilyspass",type:"password",autocomplete:"off"});
+  const b=btn("Sign in",async()=>{b.disabled=true;
+   try{const r=await API.login(u.value.trim(),p.value);signIn({id:r.id,name:r.firstName+" "+r.lastName})}catch(e){toast(e.message);b.disabled=false}});
+  const n=el("input",{placeholder:"Your name"});
+  const g=btn("Create demo account",async()=>{if(!n.value.trim())return toast("Enter your name");g.disabled=true;
+   try{const r=await API.register({firstName:n.value.trim()});signIn({id:"new-"+r.id+"-"+Date.now(),name:n.value.trim()})}catch(e){toast(e.message);g.disabled=false}},"alt");
+  v.append(el("div",{className:"card"},el("b",{textContent:"Sign in"}),el("p",{className:"mute",textContent:"Public test account is filled in. Don't type a real password."}),u,p,b),
+   el("div",{className:"card"},el("b",{textContent:"New here?"}),n,g),setupLink());
+ },
+ hub(v){
+  v.append(el("h3",{textContent:"API Hub"}));
+  for(const[k,[name,note]]of Object.entries(HUB)){
+   const c=el("input",{type:"checkbox",checked:on[k],style:"width:22px;height:22px",onchange:()=>{on[k]=c.checked;save("qc_on",on)}});
+   v.append(el("label",{className:"card row"},el("div",{},el("b",{textContent:name}),el("div",{className:"mute",textContent:note})),c));
+  }
+  const box=el("div",{className:"card"},el("b",{textContent:"Add your own API"}),el("p",{className:"mute",textContent:"GET APIs without secret keys. In the URL you can use {title}, {price} or {city}."}));
+  const n=el("input",{placeholder:"Name, e.g. Daily tip"}),u=el("input",{placeholder:"https://…",type:"url"}),f=el("input",{placeholder:"Field to show, e.g. data.0.text"});
+  const w=el("select",{},el("option",{value:"home",textContent:"Show on home page"}),el("option",{value:"product",textContent:"Show on product page"}));
+  box.append(n,u,f,w,btn("Add API",()=>{
+   if(!n.value.trim()||!/^https:\/\//.test(u.value.trim()))return toast("Enter a name and an https URL");
+   custom.push({name:n.value.trim(),url:u.value.trim(),path:f.value.trim(),where:w.value});save("qc_custom",custom);render();toast("API added");
+  }));
+  v.append(box,...custom.map((c,i)=>el("div",{className:"card row"},el("span",{textContent:c.name+" ("+c.where+")"}),btn("Remove",()=>{custom.splice(i,1);save("qc_custom",custom);render()},"alt"))),
+   btn("Change main store APIs",()=>go("setup"),"alt"));
+ },
+ setup(v){
+  const box=el("div",{className:"card"},el("b",{textContent:"API addresses"}));
+  const f={};
+  for(const[k,t]of[["store","Store API (same format as DummyJSON)"],["rates","Currency API"],["pin","PIN code API"]]){f[k]=el("input",{value:urls[k],type:"url"});box.append(el("label",{textContent:t},f[k]))}
+  box.append(btn("Save",()=>{for(const k in f)urls[k]=f[k].value.trim().replace(/\/$/,"")||DEFAULTS[k];save("qc_urls",urls);cart=[];user=null;wish=[];save("qc_cart",cart);save("qc_user",user);save("qc_wish",wish);start();go("shop")}),
+   " ",btn("Reset to free APIs",()=>{save("qc_urls",{});location.reload()},"alt"));
+  v.append(box);
+ }
+};
+function setupLink(){return btn("API Hub",()=>go("hub"),"alt")}
+function summary(){
+ const t=totals();
+ const line=(a,b,bold)=>el("div",{className:"row"},el(bold?"b":"span",{textContent:a}),el(bold?"b":"span",{textContent:b}));
+ return el("div",{className:"card"},line("Subtotal",inr(t.sub)),t.off?line("Discount","−"+inr(t.off)):null,line("Delivery (free from ₹999)",t.ship?inr(t.ship):"Free"),line("Total",inr(t.total),true),
+  el("div",{className:"mute",textContent:liveRate?"Prices converted from USD at today's published rate":"Prices converted at an approximate rate"}));
+}
+function render(){
+ const v=$("view");v.replaceChildren();views[page](v);
+ const n=cart.reduce((s,i)=>s+i.qty,0);
+ $("nav").replaceChildren(...[["shop","Shop"],["wish","Saved"],["cart","Basket"+(n?" ("+n+")":"")],["orders","Orders"],["account","Account"]]
+  .map(([k,t])=>btn(t,()=>go(k),k===page?"on":"")));
+}
+async function start(){
+ loading=true;error="";render();
+ const[p,r]=await Promise.allSettled([API.products(),API.rate()]);
+ liveRate=r.status==="fulfilled"&&r.value>0;if(liveRate)rate=r.value;
+ if(p.status==="fulfilled"&&Array.isArray(p.value))products=p.value;else{products=[];error=p.reason?.message||"Unexpected reply"}
+ loading=false;render();
+}
+start();
+</script>
+</body>
+</html>
