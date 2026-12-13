@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SFCC Test Data Generator</title>
+<meta name="claude:search" content="A form that generates sample products for Salesforce B2C Commerce testing. Choose a category, quantity and product type, preview the products on screen, and download a products XML. It can also read a catalog XML file and list its products.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#18212f;--mut:#5c6878;--line:#d9dee6;--acc:#0b6bcb;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#11151c;--card:#1a212b;--ink:#e8ecf2;--mut:#9aa6b6;--line:#2e3845;--acc:#5aa9f5;--on:#08121f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:920px;margin:auto}h1{font-size:22px;margin:0 0 2px}h2{font-size:16px;margin:0 0 10px}p{color:var(--mut);margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;min-width:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>SFCC Test Data Generator</h1>
+<p>Sample data for a sandbox only. All IDs start with TEST_.</p>
+
+<style>
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:3px}
+input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%}
+button{font:inherit;padding:9px 14px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:var(--on);cursor:pointer}
+button.alt{background:transparent;color:var(--acc)}
+form button{grid-column:1/-1}
+</style>
+<section>
+<form id="f">
+<label>Category<select id="cat"><option>Hair Care</option><option>Skin Care</option><option>Apparel</option><option>Electronics</option><option>Grocery</option></select></label>
+<label>Quantity (1–100)<input id="qty" type="number" min="1" max="100" value="5" required></label>
+<label>Product type<select id="type"><option value="variation">Master with variants</option><option value="simple">Simple</option><option value="bundle">Bundle</option><option value="set">Product set</option></select></label>
+<label>Variants per master<input id="nv" type="number" min="1" max="4" value="3"></label>
+<label>Catalog ID<input id="cid" placeholder="Your actual catalog ID" required pattern=".*\S.*" autocapitalize="off" autocomplete="off"></label>
+<button>Generate</button>
+</form>
+</section>
+
+<style>
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+pre{margin:0;max-height:320px;overflow:auto;background:var(--bg);padding:10px;border-radius:6px;font-size:12px}
+</style>
+<section id="out" hidden>
+<h2 id="sum"></h2>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Option</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section id="xml" hidden>
+<h2>Products XML</h2>
+<div class="row"><button type="button" id="dl">Download XML</button><button type="button" id="cp" class="alt">Copy</button></div>
+<p id="msg" role="status"></p>
+<pre id="code"></pre>
+</section>
+<section>
+<h2>Copy from your own sample product</h2>
+<p>Pick a catalog XML exported from SFCC, choose a product, and make test copies of it.</p>
+<input type="file" id="imp" accept=".xml">
+<div id="pick" hidden>
+<div class="row" style="margin-top:10px">
+<label>Sample product<select id="sample"></select></label>
+<label>Copies (1–100)<input id="copies" type="number" min="1" max="100" value="1"></label>
+</div>
+<button type="button" id="mk">Create copies</button>
+</div>
+<p id="impmsg" role="status"></p>
+</section>
+</main>
+<script>
+const DATA={
+"Hair Care":{items:["Shampoo","Conditioner","Hair Serum","Hair Oil","Hair Mask","Styling Gel","Heat Protect Spray","Dry Shampoo"],attr:"size",opts:["100ml","250ml","500ml","1L"],base:249},
+"Skin Care":{items:["Face Wash","Moisturizer","Sunscreen","Face Serum","Night Cream","Toner","Lip Balm","Face Mask"],attr:"size",opts:["30ml","50ml","100ml","200ml"],base:299},
+"Apparel":{items:["T-Shirt","Jeans","Hoodie","Shirt","Jacket","Shorts","Kurta","Track Pants"],attr:"size",opts:["S","M","L","XL"],base:699},
+"Electronics":{items:["Headphones","Power Bank","Speaker","Smart Watch","Keyboard","Mouse","Charger","Webcam"],attr:"color",opts:["Black","White","Blue","Red"],base:1299},
+"Grocery":{items:["Basmati Rice","Olive Oil","Green Tea","Coffee","Oats","Honey","Almonds","Pasta"],attr:"size",opts:["250g","500g","1kg","2kg"],base:199}};
+const ADJ=["Classic","Daily","Premium","Natural","Active","Pure","Essential","Fresh"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+const clean=s=>s.trim().replace(/[^A-Za-z0-9_-]/g,"-");
+
+function build(o){
+  const d=DATA[o.cat];
+  let pc=0;
+  const run=Date.now().toString(36).toUpperCase().slice(-5),prods=[];
+  const name=i=>ADJ[Math.floor(i/d.items.length)%ADJ.length]+" "+d.items[i%d.items.length]+(i>=64?" "+(i+1):"");
+  for(let i=0;i<o.qty;i++){
+    const id=`TEST_${run}_${String(i+1).padStart(3,"0")}`,nm=name(i);
+    if(o.type==="simple")prods.push({id,name:nm,type:"Simple"});
+    else if(o.type==="variation"){
+      const opts=d.opts.slice(0,o.nv),vars=opts.map((v,j)=>({id:`${id}_V${j+1}`,name:nm,type:"Variant",opt:v,attr:d.attr}));
+      prods.push({id,name:nm,type:"Master",attr:d.attr,opts,kids:vars.map(v=>v.id)},...vars);
+    }else{
+      const parts=[0,1,2].map(j=>({id:`${id}_C${j+1}`,name:name(pc++),type:"Simple"}));
+      const p={id,name:`${ADJ[i%8]} ${o.cat} ${o.type==="set"?"Set":"Bundle"} ${i+1}`,type:o.type==="set"?"Set":"Bundle",kids:parts.map(x=>x.id)};
+      prods.push(p,...parts);
+    }
+  }
+  return {o,run,prods};
+}
+
+const head='<?xml version="1.0" encoding="UTF-8"?>\n';
+const NS="http://www.demandware.com/xml/impex/";
+const txt=(tag,v)=>`<${tag} xml:lang="x-default">${esc(v)}</${tag}>`;
+
+function catalogXml({o,prods}){
+  const P=prods.map(p=>{
+    let x=`  <product product-id="${p.id}">\n`;
+    if(p.type!=="Variant")x+=`    ${txt("display-name",p.name)}\n    ${txt("short-description","Test product: "+p.name)}\n    ${txt("long-description","Sample "+o.cat+" item for testing.")}\n`;
+    x+=`    <online-flag>true</online-flag>\n    <available-flag>true</available-flag>\n    <searchable-flag>true</searchable-flag>\n    <brand>TestBrand</brand>\n`;
+    if(p.type==="Variant")x+=`    <custom-attributes>\n      <custom-attribute attribute-id="${p.attr}">${esc(p.opt)}</custom-attribute>\n    </custom-attributes>\n`;
+    if(p.type==="Bundle")x+=`    <bundled-products>\n${p.kids.map(k=>`      <bundled-product product-id="${k}"><quantity>1</quantity></bundled-product>`).join("\n")}\n    </bundled-products>\n`;
+    if(p.type==="Set")x+=`    <product-set-products>\n${p.kids.map(k=>`      <product-set-product product-id="${k}"/>`).join("\n")}\n    </product-set-products>\n`;
+    if(p.type==="Master")x+=`    <variations>
+      <attributes>
+        <variation-attribute attribute-id="${p.attr}" variation-attribute-id="${p.attr}">
+          ${txt("display-name",p.attr==="size"?"Size":"Color")}
+          <variation-attribute-values>
+${p.opts.map(v=>`            <variation-attribute-value value="${esc(v)}">${txt("display-value",v)}</variation-attribute-value>`).join("\n")}
+          </variation-attribute-values>
+        </variation-attribute>
+      </attributes>
+      <variants>
+${p.kids.map(k=>`        <variant product-id="${k}"/>`).join("\n")}
+      </variants>
+    </variations>\n`;
+    return x+"  </product>";
+  });
+  return head+`<catalog xmlns="${NS}catalog/2006-10-31" catalog-id="${esc(o.cid)}">
+${P.join("\n")}
+</catalog>`;
+}
+
+let xml="";
+const dlP=window.claude&&window.claude.use?window.claude.use("downloads").catch(()=>null):null;
+async function save(filename,data){
+  $("msg").textContent="";
+  try{
+    if(dlP){
+      const d=await dlP;
+      if(!d){$("msg").textContent="Download is not available in this view. Use Copy.";return}
+      await d.save({filename,data});
+    }else{
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;a.click();
+    }
+  }catch(e){$("msg").textContent=e.code==="declined"?"Download cancelled.":"Could not download. Use Copy instead."}
+}
+
+function table(list){
+  $("rows").replaceChildren(...list.map(p=>{
+    const tr=document.createElement("tr");
+    for(const v of [p.id,p.name,p.type,p.opt||""]){const td=document.createElement("td");td.textContent=v;tr.append(td)}
+    return tr;
+  }));
+  $("out").hidden=false;
+}
+$("f").onsubmit=e=>{
+  e.preventDefault();
+  const o={cid:$("cid").value.trim(),cat:$("cat").value,qty:Math.min(100,Math.max(1,parseInt($("qty").value)||1)),type:$("type").value,nv:Math.min(4,Math.max(1,parseInt($("nv").value)||1))};
+  const r=build(o);table(r.prods);
+  $("sum").textContent=`${o.qty} ${o.cat} item(s), ${r.prods.length} product records`;
+  xml=catalogXml(r);$("code").textContent=xml;$("msg").textContent="";$("xml").hidden=false;
+};
+$("dl").onclick=()=>save("products.xml",xml);
+$("cp").onclick=async()=>{try{await navigator.clipboard.writeText(xml);$("msg").textContent="Copied."}catch{$("msg").textContent="Copy blocked. Select the text below."}};
+let sampleDoc;
+const kidsOf=(el,tag)=>[...el.getElementsByTagName(tag)];
+const nameOf=x=>kidsOf(x,"display-name").find(n=>n.parentNode===x)?.textContent||"";
+$("imp").onchange=async e=>{
+  const file=e.target.files[0];$("pick").hidden=true;if(!file)return;
+  sampleDoc=new DOMParser().parseFromString(await file.text(),"application/xml");
+  const all=kidsOf(sampleDoc,"product");
+  if(kidsOf(sampleDoc,"parsererror").length||!all.length){$("impmsg").textContent="No products found. Check that this is a catalog XML file.";return}
+  const variants=new Set(kidsOf(sampleDoc,"variant").map(v=>v.getAttribute("product-id")));
+  $("sample").replaceChildren(...all.map(x=>x.getAttribute("product-id")).filter(id=>!variants.has(id)).map(id=>{
+    const o=document.createElement("option");o.value=id;o.textContent=id+" "+nameOf(all.find(x=>x.getAttribute("product-id")===id));return o;
+  }));
+  $("pick").hidden=false;$("impmsg").textContent=`${all.length} products found in ${file.name}.`;
+};
+$("mk").onclick=()=>{
+  const byId=new Map(kidsOf(sampleDoc,"product").map(x=>[x.getAttribute("product-id"),x]));
+  const src=byId.get($("sample").value),n=Math.min(100,Math.max(1,parseInt($("copies").value)||1));
+  const run=Date.now().toString(36).toUpperCase().slice(-5),out=[],rows=[];
+  let missing=0;
+  const copy=(el,id)=>{
+    const c=el.cloneNode(true);c.setAttribute("product-id",id);
+    for(const t of ["ean","upc","variation-groups","classification-category"])kidsOf(c,t).forEach(x=>x.remove());
+    return c;
+  };
+  for(let i=1;i<=n;i++){
+    const id=`TEST_${run}_${String(i).padStart(3,"0")}`,c=copy(src,id);
+    kidsOf(c,"display-name").filter(d=>d.parentNode===c).forEach(d=>d.textContent+=` TEST ${i}`);
+    out.push(c);rows.push({id,name:nameOf(c),type:kidsOf(c,"variations").length?"Master":"Product"});
+    let v=0;
+    for(const ref of kidsOf(c,"variant")){
+      const old=byId.get(ref.getAttribute("product-id"));
+      if(!old){ref.remove();missing++;continue}
+      const vid=`${id}_V${++v}`;ref.setAttribute("product-id",vid);out.push(copy(old,vid));
+      rows.push({id:vid,name:nameOf(c),type:"Variant"});
+    }
+  }
+  const cid=$("cid").value.trim()||sampleDoc.documentElement.getAttribute("catalog-id")||"";
+  if(!cid){$("impmsg").textContent="Type your Catalog ID above first.";return}
+  const ser=new XMLSerializer(),ns=sampleDoc.documentElement.namespaceURI;
+  xml=head+`<catalog xmlns="${ns}" catalog-id="${esc(cid)}">\n`+out.map(x=>"  "+ser.serializeToString(x).replace(` xmlns="${ns}"`,"")).join("\n")+"\n</catalog>";
+  table(rows);$("sum").textContent=`${n} copies, ${rows.length} product records`;
+  $("code").textContent=xml;$("msg").textContent="";$("xml").hidden=false;
+  $("impmsg").textContent=`Created for catalog ${cid}. The XML is shown above.`+(missing?" Some variants were not in your file, so they were left out.":"");
+};
+</script>
+</body>
+</html>
