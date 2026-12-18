@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Retail and CPG Test Data Bot</title>
+<title>Retail and CPG Test Data Generator</title>
 <meta name="claude:search" content="A dummy test data generator for retail and consumer packaged goods teams. Pick a business area, tool and module or type your own fields, preview and bulk edit the data, then copy it or download it as a file or Excel.">
 <style>
 :root{--bg:#eef1f6;--card:#fff;--tx:#111827;--mu:#5b6675;--ac:#4338ca;--soft:#eceafd;--ln:#dfe3eb;--code:#0f1524;--bad:#fde2e2;--badtx:#9b1c1c}
@@ -33,7 +33,7 @@ input[type=range]{width:100%;accent-color:var(--ac);min-height:32px}
 #go{width:100%;min-height:50px}#msg{color:#d14343;font-size:13px;margin:8px 0}
 .hint{font-size:12px;color:var(--mu);margin-top:6px}
 </style>
-<header><div class="logo">RC</div><div><b>Retail &amp; CPG Test Data Bot</b><small>Synthetic data for anyone</small></div><button id="bHome" hidden>← Home</button><button id="bView" type="button"></button><button id="theme">Light / Dark</button></header>
+<header><div class="logo">RC</div><div><b>Retail &amp; CPG Test Data Generator</b><small>Synthetic data for anyone</small></div><button id="bHome" hidden>← Home</button><button id="bView" type="button"></button><button id="theme">Light / Dark</button></header>
 <div id="home">
 <section class="hero"><span class="kick">Synthetic test data for retail &amp; CPG</span>
 <h1>Now you can never<br><em>run out of test data.</em></h1>
@@ -59,7 +59,6 @@ input[type=range]{width:100%;accent-color:var(--ac);min-height:32px}
 <button type="button" data-go="scen"><i data-ic="scenarios"></i><b>Scenarios</b><span>Diwali sale, Black Friday, returns spike, out of stock</span></button>
 <button type="button" data-go="link"><i data-ic="linked"></i><b>Linked data</b><span>Product, order, payment and return that match</span></button>
 <button type="button" data-go="mask"><i data-ic="mask"></i><b>Mask a file</b><span>Swap personal details for fake ones</span></button>
-<button type="button" data-go="proj"><i data-ic="projects"></i><b>Projects</b><span>Save a data set and reuse it next sprint</span></button>
 <button type="button" data-go="help"><i data-ic="help"></i><b>Help</b><span>First steps and common questions</span></button>
 <button type="button" data-go="guide"><i data-ic="guide"></i><b>Screen guide</b><span>See which value goes in which field of your tool</span></button>
 <button type="button" data-go="api"><i data-ic="api"></i><b>API &amp; CI/CD</b><span>Postman collection, cURL and a GitHub Actions kit</span></button>
@@ -89,7 +88,7 @@ input[type=range]{width:100%;accent-color:var(--ac);min-height:32px}
 <main hidden><div>
 <div class="card"><h2>What to create</h2>
 <div class="seg" style="margin-top:10px"><button type="button" id="mList" aria-pressed="true">Pick from list</button><button type="button" id="mOwn" aria-pressed="false">Create my own</button></div>
-<div class="seg" style="margin-top:8px"><button type="button" id="mLink">Linked data set</button><button type="button" id="mMask">Mask my file</button><button type="button" id="mSim">Tool simulator</button><button type="button" id="mScen">Scenario packs</button><button type="button" id="mProj">My projects</button></div>
+<div class="seg" style="margin-top:8px"><button type="button" id="mLink">Linked data set</button><button type="button" id="mMask">Mask my file</button><button type="button" id="mSim">Tool simulator</button><button type="button" id="mScen">Scenario packs</button><button type="button" id="mProj" hidden>My projects</button></div>
 <div id="ownbox" hidden>
 <label class="f" for="cDom">Business type</label><input class="in" id="cDom" placeholder="e.g. Grocery chain">
 <label class="f" for="cTool">Tool</label><input class="in" id="cTool" placeholder="e.g. FreshPOS">
@@ -155,7 +154,7 @@ td input[type=checkbox],th input[type=checkbox]{width:20px;height:20px;accent-co
 <div class="stats"><div><b id="s1"></b><small>Records</small></div><div hidden><b id="s2"></b><small>Clean</small></div><div hidden><b id="s3"></b><small>With bad data</small></div><div><b id="s4"></b><small>File size</small></div></div>
 <div class="bar"><i id="bar"></i></div>
 <div class="seg" id="tabs"></div><div class="view" id="view"></div>
-<div class="act"><button class="btn" id="cp" style="flex:1">Copy</button><button class="btn" type="button" id="svP" style="flex:1">Save as project</button></div>
+<div class="act"><button class="btn" id="cp" style="flex:1">Copy</button><button class="btn" type="button" id="svP" style="flex:1" hidden>Save as project</button></div>
 </div></div>
 </div></main>
 <script>
@@ -670,7 +669,7 @@ function linkSheet(title,key,saved){let c=sheet(title);
    let cu=g(0).find(x=>x[0]==o[1]),ln=g(2).filter(x=>x[0]==oid),pay=g(3).find(x=>x[1]==oid),re=g(4).filter(x=>x[1]==oid);
    [['1. Customer',cu[0]+' · '+cu[1]+' '+cu[2]],['2. Product, price, stock',ln.map(x=>{let p=S.prod.rows.find(r=>r[0]==x[2]);return x[2]+' · '+x[3]+' · ₹'+x[5]+' · stock '+p[S.prod.h.indexOf('stock')]}).join('\n')],['3. Order',oid+' · '+o[2]+' · '+o[3]+'\n'+ln.map(x=>x[4]+' × '+x[2]+' = ₹'+x[6]).join('\n')+'\nTotal ₹'+o[4]],['4. Payment',pay[0]+' · ₹'+pay[2]+' · '+pay[4]+' · '+pay[5]],['5. Return',re.length?re.map(x=>x[0]+' · '+x[2]+' · refund ₹'+x[4]+' · '+x[6]).join('\n'):'No return for this order']].forEach(([a,b])=>{let d=el('div');d.style.cssText='border:1px solid var(--ln);border-left:4px solid #4f46e5;border-radius:10px;padding:9px 11px;font-size:13px;white-space:pre-line;overflow-wrap:anywhere';d.appendChild(el('b',a+'\n'));d.appendChild(document.createTextNode(b));out.appendChild(d)});
    let nav=el('div',null,'act');[['Previous order',-1],['Next order',1]].forEach(([t,s])=>{let b=mk('button',t,'btn',()=>{i+=s;draw()});b.disabled=!S.tables[1][2][i+s];nav.appendChild(b)});out.appendChild(nav);
-   let note=el('div',null,'hint');out.appendChild(mk('button','Download all 8 files (.zip)','btn p',()=>saveFile('linked_test_data.zip',zipOf(linkFiles(S)),note)));out.appendChild(mk('button','Save as project','btn',()=>askSave(out,{type:'linked',scenario:sl.value,S},SC[sl.value].t+', '+n+' orders')));out.appendChild(note)};
+   let note=el('div',null,'hint');out.appendChild(mk('button','Download all 8 files (.zip)','btn p',()=>saveFile('linked_test_data.zip',zipOf(linkFiles(S)),note)));out.appendChild(note)};
   window._S=S;draw()};
  c.appendChild(mk('button','Generate linked data','btn p',()=>run()));c.appendChild(out);if(saved)run(saved)}
 $('mLink').onclick=()=>linkSheet('Linked data set','normal');
@@ -956,7 +955,7 @@ th{background:var(--btn);color:#fff}
 const IC={explore:'M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15zM21 21l-5.2-5.2',home:'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6',create:'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',linked:'M10 14a4 4 0 006 .5l3-3a4 4 0 00-5.7-5.7l-1.6 1.6M14 10a4 4 0 00-6-.5l-3 3a4 4 0 005.7 5.7l1.6-1.6',scenarios:'M5 5h14v16H5zM5 10h14M9 3v4M15 3v4M9 15h6',simulator:'M3 4h18v13H3zM8 21h8M12 17v4',mask:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',projects:'M3 6h6l2 2h10v11H3z',help:'M12 22a10 10 0 100-20 10 10 0 000 20zM9.5 9a2.5 2.5 0 015 .5c0 2-2.5 2-2.5 4M12 17.5v.1',more:'M5 12h.1M12 12h.1M19 12h.1',guide:'M12 21a9 9 0 100-18 9 9 0 000 18zM12 16a4 4 0 100-8 4 4 0 000 8zM12 12h.1',api:'M9 7l-5 5 5 5M15 7l5 5-5 5',excel:'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16',own:'M4 20l4-1L20 7l-3-3L5 16zM14 7l3 3'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 let go;
-(()=>{const NAV=[['home','Home'],['explore','Explore tools'],['create','Create data'],['simulator','Tool simulator'],['scenarios','Scenarios'],['linked','Linked data'],['mask','Mask a file'],['projects','Projects'],['help','Help']],
+(()=>{const NAV=[['home','Home'],['explore','Explore tools'],['create','Create data'],['simulator','Tool simulator'],['scenarios','Scenarios'],['linked','Linked data'],['mask','Mask a file'],['help','Help']],
  TAB=[['home','Home'],['create','Create'],['simulator','Simulator'],['scenarios','Scenarios'],['more','More']],TT=Object.fromEntries([...NAV,['more','More']]);
  const main=document.querySelector('main'),hd=document.querySelector('header');
  const orig={mask:$('mMask').onclick,scenarios:$('mScen').onclick,projects:$('mProj').onclick};
@@ -969,17 +968,17 @@ let go;
    [['Business area',a],['Tool',t]].forEach(([n,i])=>{let l=el('label',n,'f');i.style.marginTop='6px';l.appendChild(i);c.appendChild(l)});
    a.onchange=fillT;a.value=$('dom').value;fillT();
    c.appendChild(mk('button','Open simulator','btn p',()=>{setMode(false);$('dom').value=a.value;sync(0);$('tool').value=t.value;sync(1);let S=simModules();if(S)simulator(S)}))},
-  more:()=>{let c=sheet('More');list(c,[['linked','Linked data','Orders, payments and returns that match'],['mask','Mask a file','Replace personal details with fake ones'],['projects','Projects','Your saved data sets'],['help','Help','How to use the app and common questions']])},
+  more:()=>{let c=sheet('More');list(c,[['linked','Linked data','Orders, payments and returns that match'],['mask','Mask a file','Replace personal details with fake ones'],['help','Help','How to use the app and common questions']])},
   help:()=>{let c=sheet('Help');c.appendChild(el('h3','Get your first file'));let ol=el('ol',null,'steps');['Open Create data','Pick a business area, tool and module','Enter how many records you need and tap Generate','Download the file, or copy values from the Screen guide','Load it into a test or sandbox environment'].forEach(x=>ol.appendChild(el('li',x)));c.appendChild(ol);
-   c.appendChild(el('h3','Common questions'));[['Is this real data?','No. Everything is synthetic. Names and IDs end with _T so you can spot test records, and emails use example.com.'],['Will the file import into my system as it is?','Formats are starting points. Most companies customise their tools, so try 5 records first and adjust the columns.'],['Are the screens real screenshots?','No. They are illustrations of typical layouts, so menus and field names can differ.'],['Is my file uploaded when I mask it?','No. It is read and masked on your device. Review every column before you share the result.'],['Where are my projects saved?','In this browser. Export a project to back it up or move it to another device.']].forEach(([q,x])=>{let d=el('details',null,'faq');d.appendChild(el('summary',q));d.appendChild(el('p',x));c.appendChild(d)})}};
- const side=el('nav',null,'side');side.setAttribute('aria-label','Main');side.innerHTML='<div class="brand"><div class="logo">RC</div><div><b>Retail &amp; CPG</b><small>Test Data Bot</small></div></div>';
+   c.appendChild(el('h3','Common questions'));[['Is this real data?','No. Everything is synthetic. Names and IDs end with _T so you can spot test records, and emails use example.com.'],['Will the file import into my system as it is?','Formats are starting points. Most companies customise their tools, so try 5 records first and adjust the columns.'],['Are the screens real screenshots?','No. They are illustrations of typical layouts, so menus and field names can differ.'],['Is my file uploaded when I mask it?','No. It is read and masked on your device. Review every column before you share the result.']].forEach(([q,x])=>{let d=el('details',null,'faq');d.appendChild(el('summary',q));d.appendChild(el('p',x));c.appendChild(d)})}};
+ const side=el('nav',null,'side');side.setAttribute('aria-label','Main');side.innerHTML='<div class="brand"><div class="logo">RC</div><div><b>Retail &amp; CPG</b><small>Test Data Generator</small></div></div>';
  const bar=el('nav',null,'tabbar');bar.setAttribute('aria-label','Main');
  [[side,NAV],[bar,TAB]].forEach(([n,L])=>L.forEach(([k,t])=>{let b=el('button');b.type='button';b.dataset.nav=k;b.innerHTML=icon(k);b.appendChild(el('span',t));b.onclick=()=>go(k);n.appendChild(b)}));
  document.body.append(side,bar);
  const title=el('div',null,'ptop');hd.prepend(title);
  go=r=>{if(!TT[r])r='home';$('ov')?.remove();$('sim')?.remove();
   document.documentElement.classList.toggle('explore',r=='explore');$('home').hidden=r!='home'&&r!='explore';main.hidden=r!='create';if(pages[r])pages[r]();
-  title.textContent=TT[r];let inMore=['linked','mask','projects','help'].includes(r);
+  title.textContent=TT[r];let inMore=['linked','mask','help'].includes(r);
   document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('on',b.dataset.nav==r||(b.dataset.nav=='more'&&inMore&&b.parentNode==bar)));
   try{if(location.hash!='#'+r)history.pushState(null,'','#'+r)}catch(e){}scrollTo(0,0)};
  addEventListener('popstate',()=>go(location.hash.slice(1)||'home'));
